@@ -399,8 +399,8 @@ details.adv summary{cursor:pointer;font-size:14px;color:var(--muted)}
 
     <div class="tabpanel" id="panel-stk" role="tabpanel" aria-labelledby="tab-stk" hidden>
       <details class="adv" id="cloud-box" open style="margin-top:0"><summary>Conexión con HandyDraw</summary><div id="cloud-ui"></div></details>
-      <h3 class="section-title" style="margin-top:14px">Pegatinas de HandyDraw</h3>
-      <p class="hint">Las que marcas como «Pegatina» en HandyDraw. La hoja guarda solo la referencia: si cambias el dibujo en HandyDraw y lo guardas, aquí se usa la versión nueva.</p>
+      <h3 class="section-title" style="margin-top:14px">Dibujos de HandyDraw</h3>
+      <p class="hint">Todo lo que guardas en HandyDraw aparece aquí. Elige cuántas pegatinas quieres de cada dibujo. La hoja guarda solo la referencia: si cambias el dibujo en HandyDraw y lo guardas, aquí se usa la versión nueva.</p>
       <div class="stk-list" id="stk-list"></div>
       <div class="fields">
         <label class="field">Borde blanco (mm)<input id="s-border" data-skey="border" type="number" min="0.5" max="8" step="0.5"></label>
@@ -1436,7 +1436,7 @@ function cloud() {
 }
 function subscribe() {
   if (CL.unsub) return;
-  log('info', 'Conectado a la nube: escuchando las pegatinas de HandyDraw.');
+  log('info', 'Conectado a la nube: escuchando los dibujos de HandyDraw.');
   CL.unsub = CL.fb.db.collection('stickers').onSnapshot(snap => {
     const before = new Map(STK.docs.map(d => [d.id, d.updatedAt]));
     STK.docs = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -1629,8 +1629,8 @@ let stkT = 0;
 function queueStk() { clearTimeout(stkT); stkT = setTimeout(() => refreshStk().catch(e => log('err', 'Error preparando las pegatinas: ' + e.message)), 120); }
 function renderStkList() {
   const el = $('#stk-list');
-  if (!CL.user) { el.innerHTML = '<p class="hint">Entra en la nube para ver las pegatinas que mandas desde HandyDraw.</p>'; return; }
-  if (!STK.docs.length) { el.innerHTML = '<p class="hint">Aún no hay pegatinas. En HandyDraw, abre la galería y pulsa «Pegatina» en un dibujo.</p>'; return; }
+  if (!CL.user) { el.innerHTML = '<p class="hint">Entra en la nube para ver los dibujos de HandyDraw.</p>'; return; }
+  if (!STK.docs.length) { el.innerHTML = '<p class="hint">Aún no hay dibujos. Guarda uno en HandyDraw y aparecerá aquí.</p>'; return; }
   const focus = document.activeElement?.dataset?.w;
   el.innerHTML = STK.docs.map(d => {
     const it = SHEET.items[d.id] || { qty: 0, w: 50 }, th = typeof d.thumb === 'string' && d.thumb.startsWith('data:image/') ? d.thumb : '';
@@ -1647,7 +1647,7 @@ function stkNotes() {
   if (n) out.push(['ok', `${n} ${n === 1 ? 'pegatina' : 'pegatinas'} en la hoja. El ancho que eliges es el del dibujo; el borde blanco va aparte.`]);
   else if (CL.user) out.push(['info', 'Elige cuántas quieres de cada pegatina con + y −.']);
   if (STK.over) out.push(['warn', `${STK.over} no ${STK.over === 1 ? 'cabe' : 'caben'} en la hoja: baja el ancho o la cantidad.`]);
-  if (STK.missing) out.push(['warn', `${STK.missing} ${STK.missing === 1 ? 'pegatina de la hoja ya no está' : 'pegatinas de la hoja ya no están'} en HandyDraw (se quitó la marca de pegatina).`]);
+  if (STK.missing) out.push(['warn', `${STK.missing} ${STK.missing === 1 ? 'pegatina de la hoja ya no está' : 'pegatinas de la hoja ya no están'} en HandyDraw (se borraron allí).`]);
   $('#stk-notes').innerHTML = out.map(([k, t]) => `<li class="n-${k}"><svg class="icon" aria-hidden="true"><use href="#${k === 'ok' ? 'i-check' : k === 'info' ? 'i-info' : 'i-alert'}"/></svg><span>${esc(t)}</span></li>`).join('');
 }
 $('#stk-list').addEventListener('click', e => {
