@@ -406,6 +406,7 @@ details.adv summary{cursor:pointer;font-size:14px;color:var(--muted)}
         <label class="field">Borde blanco (mm)<input id="s-border" data-skey="border" type="number" min="0.5" max="8" step="0.5"></label>
         <label class="field">Unir piezas sueltas (mm)<input id="s-join" data-skey="join" type="number" min="0" max="15" step="0.5"></label>
         <label class="field">Separación (mm)<input id="s-gap" data-skey="gap" type="number" min="1" max="15" step="0.5"></label>
+        <label class="field">Giros<select id="s-rot"><option value="1">Sin girar</option><option value="4">Cada 90°</option><option value="8">Cada 45°</option></select></label>
       </div>
       <ul class="notes" id="stk-notes" aria-live="polite"></ul>
       <div class="go"><button class="btn" id="stk-print" type="button"><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg>Imprimir hoja</button></div>
@@ -1103,7 +1104,7 @@ function updateUi() {
   $('#stk-next').hidden = !reg || S.registered.mode !== 'stk';
   $('#stk-cut').disabled = b;
   $('#stk-finish').disabled = b;
-  for (const el of $$('#panel-stk [data-skey], #stk-list input, #stk-list button')) el.disabled = b || reg;
+  for (const el of $$('#panel-stk [data-skey], #s-rot, #stk-list input, #stk-list button')) el.disabled = b || reg;
   $('#btn-targets').disabled = b;
   $('#btn-finish').disabled = b;
   for (const el of $$('#panel-test [data-key]')) el.disabled = b || reg || (el.dataset.key === 'depth' && SET.tool !== 'autoblade');
@@ -1418,7 +1419,7 @@ const loadJs = u => new Promise((res, rej) => { const el = document.createElemen
 const cloudCfg = () => { try { return JSON.parse(localStorage.getItem(CKEY) || 'null'); } catch { return null; } };
 const CL = { fb: null, user: null, ready: null, unsub: null };
 const STK = { docs: [], loaded: false, prep: new Map(), rend: new Map(), placed: [], over: 0, missing: 0, total: 0, tok: 0 };
-let SHEET = (() => { const d = { items: {}, border: 3, join: 5, gap: 3 }; try { return { ...d, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch { return d; } })();
+let SHEET = (() => { const d = { items: {}, border: 3, join: 5, gap: 3, rot: 4 }; try { return { ...d, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch { return d; } })();
 const saveSheet = () => { try { localStorage.setItem(SKEY, JSON.stringify(SHEET)); } catch {} };
 
 function cloud() {
@@ -1600,7 +1601,87 @@ function renderStk(d, P, wmm) {
   if (STK.rend.size > 80) STK.rend.delete(STK.rend.keys().next().value);
   return r;
 }
-function stkArea() { const g = regGeom(); return { x: g.ox + 1, y: g.oy + 25, w: g.W - 2, h: g.L - 50 }; }
+// zona útil: el rectángulo de las marcas, menos un cuadrado libre alrededor de cada marca
+function stkArea() { const g = regGeom(); return { x: g.ox, y: g.oy, w: g.W, h: g.L, keep: [[0, 0, 25, 25], [g.W - 25, 0, 25, 25], [0, g.L - 25, 25, 25]] }; }
+
+// ---- encaje por forma: rejilla de 0,5 mm en bits, cada pegatina girada se mete en el primer hueco (arriba, luego izquierda)
+const CELL = .5;
+function stkMask(r, ang) {
+  const key = ang + '|' + SHEET.gap; r.masks ||= {};
+  if (r.masks[key]) return r.masks[key];
+  const a = ang * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), cx = r.w / 2, cy = r.h / 2;
+  const rot = r.contour.map(poly => poly.map(([x, y]) => [co * (x - cx) - si * (y - cy) + cx, si * (x - cx) + co * (y - cy) + cy]));
+  let mx = 1e9, my = 1e9, Mx = -1e9, My = -1e9;
+  for (const p of rot) for (const [x, y] of p) { mx = Math.min(mx, x); my = Math.min(my, y); Mx = Math.max(Mx, x); My = Math.max(My, y); }
+  const polys = rot.map(p => p.map(([x, y]) => [x - mx, y - my])), bw = Mx - mx, bh = My - my;
+  const pad = Math.ceil(SHEET.gap / CELL) + 1, cw = Math.ceil(bw / CELL), chh = Math.ceil(bh / CELL), Wc = cw + pad * 2, Hc = chh + pad * 2, K = 4, ppc = CELL * K;
+  const cv = document.createElement('canvas'); cv.width = Wc * ppc; cv.height = Hc * ppc;
+  const x = cv.getContext('2d', { willReadFrequently: true });
+  x.setTransform(K, 0, 0, K, pad * ppc, pad * ppc); x.beginPath();
+  for (const p of polys) { x.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) x.lineTo(p[i][0], p[i][1]); x.closePath(); }
+  x.fillStyle = '#000'; x.fill();
+  const d = x.getImageData(0, 0, cv.width, cv.height).data, core = new Uint8Array(Wc * Hc);
+  for (let r2 = 0; r2 < Hc; r2++) for (let q = 0; q < Wc; q++) {
+    let any = 0;
+    for (let yy = 0; yy < ppc && !any; yy++) for (let xx = 0; xx < ppc; xx++) if (d[((r2 * ppc + yy) * cv.width + q * ppc + xx) * 4 + 3]) { any = 1; break; }
+    core[r2 * Wc + q] = any;
+  }
+  const D = new Float32Array(Wc * Hc); for (let i = 0; i < D.length; i++) D[i] = core[i] ? 0 : 1e9; dt(D, Wc, Hc);
+  const lim = SHEET.gap / CELL, WW = Math.ceil(Wc / 32) , dil = new Uint32Array(Hc * WW), cor = new Uint32Array(Hc * WW);
+  for (let r2 = 0; r2 < Hc; r2++) for (let q = 0; q < Wc; q++) {
+    const i = r2 * Wc + q, w = r2 * WW + (q >> 5), b = 1 << (q & 31);
+    if (core[i]) cor[w] |= b;
+    if (D[i] <= lim) dil[w] |= b;
+  }
+  return (r.masks[key] = { ang, polys, bw, bh, pad, cw, chh, Wc, Hc, WW, dil, cor, mx, my });
+}
+function nest(list, A) {
+  const M = 40, AW = Math.floor(A.w / CELL), AH = Math.floor(A.h / CELL), GW = AW + M * 2, GH = AH + M * 2, G32 = Math.ceil(GW / 32) + 2;
+  const occ = new Uint32Array(GH * G32);
+  const mark = (x0, y0, w, h) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) occ[y * G32 + (x >> 5)] |= 1 << (x & 31); };
+  for (const [kx, ky, kw, kh] of A.keep) mark(M + Math.floor(kx / CELL), M + Math.floor(ky / CELL), Math.ceil(kw / CELL), Math.ceil(kh / CELL));
+  const fits = (m, gx, gy) => {
+    const base = gx >> 5, sft = gx & 31;
+    for (let r = 0; r < m.Hc; r++) {
+      const ro = (gy + r) * G32 + base, mo = r * m.WW;
+      for (let k = 0; k < m.WW; k++) {
+        const v = m.dil[mo + k]; if (!v) continue;
+        if ((v << sft) & occ[ro + k]) return false;
+        if (sft && (v >>> (32 - sft)) & occ[ro + k + 1]) return false;
+      }
+    }
+    return true;
+  };
+  const put = (m, gx, gy) => {
+    const base = gx >> 5, sft = gx & 31;
+    for (let r = 0; r < m.Hc; r++) {
+      const ro = (gy + r) * G32 + base, mo = r * m.WW;
+      for (let k = 0; k < m.WW; k++) { const v = m.cor[mo + k]; if (!v) continue; occ[ro + k] |= v << sft; if (sft) occ[ro + k + 1] |= v >>> (32 - sft); }
+    }
+  };
+  const angs = { 1: [0], 4: [0, 90, 180, 270], 8: [0, 45, 90, 135, 180, 225, 270, 315] }[SHEET.rot] || [0, 90, 180, 270];
+  const placed = []; let over = 0;
+  for (const it of list) {
+    let best = null;
+    for (const ang of angs) {
+      const m = stkMask(it.r, ang);
+      if (m.cw > AW || m.chh > AH) continue;
+      const y0 = M - m.pad, y1 = M + AH - m.pad - m.chh, x0 = M - m.pad, x1 = M + AW - m.pad - m.cw;
+      search: for (let gy = y0; gy <= y1; gy++) {
+        if (best && gy > best.gy) break;
+        for (let gx = x0; gx <= x1; gx++) {
+          if (best && gy === best.gy && gx >= best.gx) break;
+          if (fits(m, gx, gy)) { best = { m, gx, gy }; break search; }
+        }
+      }
+    }
+    if (!best) { over++; continue; }
+    put(best.m, best.gx, best.gy);
+    const m = best.m;
+    placed.push({ ...it, ang: m.ang, px: A.x + (best.gx - M + m.pad) * CELL, py: A.y + (best.gy - M + m.pad) * CELL, mx: m.mx, my: m.my, polys: m.polys });
+  }
+  return { placed, over };
+}
 async function refreshStk() {
   const tok = ++STK.tok, list = [];
   STK.missing = Object.entries(SHEET.items).filter(([id, v]) => v.qty && STK.loaded && !STK.docs.some(d => d.id === id)).length;
@@ -1612,19 +1693,20 @@ async function refreshStk() {
     for (let i = 0; i < it.qty; i++) list.push({ d, r });
     await sleep(0); if (tok !== STK.tok) return;
   }
-  // colocación en filas dentro de la zona segura entre marcas
-  const A = stkArea(), gap = SHEET.gap, placed = [];
-  let x = 0, y = 0, rowH = 0, over = 0;
-  for (const it of list.sort((a, b) => b.r.h - a.r.h)) {
-    const { w, h } = it.r;
-    if (w > A.w || h > A.h) { over++; continue; }
-    if (x > 0 && x + w > A.w) { x = 0; y += rowH + gap; rowH = 0; }
-    if (y + h > A.h) { over++; continue; }
-    placed.push({ ...it, x: A.x + x, y: A.y + y }); x += w + gap; rowH = Math.max(rowH, h);
+  // prueba varios órdenes y se queda con el que mete más (y, a igualdad, ocupa menos alto)
+  const t0 = performance.now(), A = stkArea(), orders = [(a, b) => b.r.w * b.r.h - a.r.w * a.r.h, (a, b) => b.r.h - a.r.h, (a, b) => Math.max(b.r.w, b.r.h) - Math.max(a.r.w, a.r.h)];
+  let res = null;
+  for (const o of orders) {
+    const r = nest(list.slice().sort(o), A), low = Math.max(0, ...r.placed.map(p => p.py + Math.max(...p.polys.flat().map(q => q[1]))));
+    if (!res || r.placed.length > res.placed.length || (r.placed.length === res.placed.length && low < res.low)) res = { ...r, low };
+    await sleep(0); if (tok !== STK.tok) return;
   }
-  STK.placed = placed; STK.over = over; STK.total = list.length;
+  if (tok !== STK.tok) return;
+  STK.placed = res.placed; STK.over = res.over; STK.total = list.length; STK.ms = performance.now() - t0;
   renderStkList(); stkNotes(); drawMat();
 }
+// la imagen de la pegatina, girada y puesta en su sitio de la hoja
+const stkImg = (p, href) => `<g transform="translate(${f3(p.px - p.mx)} ${f3(p.py - p.my)}) rotate(${p.ang} ${f3(p.r.w / 2)} ${f3(p.r.h / 2)})"><image href="${href}" x="0" y="0" width="${f3(p.r.w)}" height="${f3(p.r.h)}" preserveAspectRatio="none"/></g>`;
 let stkT = 0;
 function queueStk() { clearTimeout(stkT); stkT = setTimeout(() => refreshStk().catch(e => log('err', 'Error preparando las pegatinas: ' + e.message)), 120); }
 function renderStkList() {
@@ -1665,20 +1747,23 @@ for (const el of $$('#panel-stk [data-skey]')) {
   const k = el.dataset.skey; el.value = SHEET[k];
   el.addEventListener('change', () => { const v = parseFloat(String(el.value).replace(',', '.')); if (Number.isFinite(v)) SHEET[k] = clamp(v, +el.min, +el.max); el.value = SHEET[k]; saveSheet(); queueStk(); });
 }
+$('#s-rot').value = String(SHEET.rot);
+$('#s-rot').addEventListener('change', e => { SHEET.rot = +e.target.value; saveSheet(); queueStk(); });
 function stkMatSVG() {
   const g = S.registered ? S.registered.g : regGeom(), A = stkArea();
   let s = markRects(g).map(r => `<rect x="${f3(r[0])}" y="${f3(r[1])}" width="${f3(r[2])}" height="${f3(r[3])}" fill="#000"/>`).join('');
   s += `<rect x="${f3(A.x)}" y="${f3(A.y)}" width="${f3(A.w)}" height="${f3(A.h)}" fill="none" stroke="#9AA59F" stroke-width=".3" stroke-dasharray="1.5 1.5"/>`;
-  for (const p of STK.placed) s += `<image href="${p.r.prev}" x="${f3(p.x)}" y="${f3(p.y)}" width="${f3(p.r.w)}" height="${f3(p.r.h)}" preserveAspectRatio="none"/>`;
+  for (const [kx, ky, kw, kh] of A.keep) s += `<rect x="${f3(A.x + kx)}" y="${f3(A.y + ky)}" width="${kw}" height="${kh}" fill="url(#hatch)" opacity=".7"/>`;
+  for (const p of STK.placed) s += stkImg(p, p.r.prev);
   if (!S.cutDone.stk.length) s += pathsSVG(stkPaths(), true);
   return s;
 }
-const stkPaths = () => STK.placed.flatMap(p => p.r.contour.map(poly => poly.map(([x, y]) => [p.x + x, p.y + y])));
+const stkPaths = () => STK.placed.flatMap(p => p.polys.map(poly => poly.map(([x, y]) => [p.px + x, p.py + y])));
 function stkSheetSVG() {
   const P = PAPERS[SET.paper], g = regGeom();
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${P.w}mm" height="${P.h}mm" viewBox="0 0 ${P.w} ${P.h}"><rect width="${P.w}" height="${P.h}" fill="#fff"/>`;
   s += markRects(g).map(r => `<rect x="${f3(r[0])}" y="${f3(r[1])}" width="${f3(r[2])}" height="${f3(r[3])}" fill="#000"/>`).join('');
-  for (const p of STK.placed) s += `<image href="${p.r.print}" x="${f3(p.x)}" y="${f3(p.y)}" width="${f3(p.r.w)}" height="${f3(p.r.h)}" preserveAspectRatio="none"/>`;
+  for (const p of STK.placed) s += stkImg(p, p.r.print);
   return s + '</svg>';
 }
 $('#stk-print').addEventListener('click', () => {
