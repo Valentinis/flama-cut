@@ -1453,8 +1453,9 @@ function cloudUI() {
     $('#cloud-box').open = false;
   } else {
     box.innerHTML = `<div class="cloud-form">${cfg ? `<p class="hint" style="margin:0">Proyecto <b>${esc(cfg.projectId)}</b>. <button class="btn small" id="c-reset" type="button">Cambiar</button></p>` : '<textarea id="c-cfg" spellcheck="false" placeholder="Pega aquí la configuración web de Firebase (firebaseConfig), la misma que en HandyDraw"></textarea>'}
-      <input id="c-mail" type="email" autocomplete="username" placeholder="Email"><input id="c-pass" type="password" autocomplete="current-password" placeholder="Contraseña">
-      <div class="go" style="margin-top:0"><button class="btn primary" id="c-in" type="button">Entrar</button></div></div>`;
+      <div class="go" style="margin-top:0"><button class="btn primary" id="c-google" type="button">Entrar con Google</button></div>
+      <details class="adv"><summary>Entrar con email y contraseña</summary><div class="cloud-form"><input id="c-mail" type="email" autocomplete="username" placeholder="Email"><input id="c-pass" type="password" autocomplete="current-password" placeholder="Contraseña">
+      <div class="go" style="margin-top:0"><button class="btn" id="c-in" type="button">Entrar</button></div></div></details></div>`;
     $('#cloud-box').open = true;
   }
 }
@@ -1462,6 +1463,20 @@ $('#cloud-ui').addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.id === 'c-out') { try { await (await cloud())?.auth.signOut(); } catch {} return; }
   if (t.id === 'c-reset') { try { await (await cloud())?.auth.signOut(); } catch {} localStorage.removeItem(CKEY); location.reload(); return; }
+  if (t.id === 'c-google') {
+    if ($('#c-cfg')) { const cfg = parseCfg($('#c-cfg').value); if (!cfg) { log('err', 'No encuentro apiKey y projectId en lo que has pegado.'); return; } localStorage.setItem(CKEY, JSON.stringify(cfg)); }
+    t.disabled = true;
+    try {
+      const c = await cloud(), pv = new firebase.auth.GoogleAuthProvider();
+      try { await c.auth.signInWithPopup(pv); log('ok', 'Sesión iniciada con Google.'); }
+      catch (err) { if (/popup-blocked|operation-not-supported/.test(err.code || '')) await c.auth.signInWithRedirect(pv); else throw err; }
+    } catch (err) {
+      const code = err.code || err.message;
+      log('err', /unauthorized-domain/.test(code) ? 'Firebase no reconoce este dominio: añade valentinis.github.io en Authentication, Configuración, Dominios autorizados.' : /operation-not-allowed/.test(code) ? 'El acceso con Google no está activado en Authentication, Método de acceso.' : 'No se pudo entrar con Google: ' + code);
+    }
+    t.disabled = false;
+    return;
+  }
   if (t.id === 'c-in') {
     if ($('#c-cfg')) { const cfg = parseCfg($('#c-cfg').value); if (!cfg) { log('err', 'No encuentro apiKey y projectId en lo que has pegado.'); return; } localStorage.setItem(CKEY, JSON.stringify(cfg)); }
     t.disabled = true;
