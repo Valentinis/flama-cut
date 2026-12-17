@@ -194,6 +194,11 @@ details.adv summary{cursor:pointer;font-size:14px;color:var(--muted)}
 .stk-list{display:flex;flex-direction:column;margin-top:8px}
 .stk-row{display:grid;grid-template-columns:52px minmax(0,1fr) 74px auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
 .stk-row:first-child{border-top:0}
+.sh-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-s);margin-top:6px}
+.sh-row.sel{border-color:var(--mat);box-shadow:inset 3px 0 0 var(--mat)}
+.sh-row .nm{font-weight:600}
+.sh-row small{display:block;color:var(--muted);font-size:12.5px}
+.sh-row .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .stk-row img{width:52px;height:52px;object-fit:contain;background:#EEF1EF;border-radius:var(--r-s)}
 .stk-row .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stk-row small{display:block;color:var(--muted);font-size:12.5px}
@@ -409,7 +414,12 @@ details.adv summary{cursor:pointer;font-size:14px;color:var(--muted)}
         <label class="field">Giros<select id="s-rot"><option value="1">Sin girar</option><option value="4">Cada 90°</option><option value="8">Cada 45°</option></select></label>
       </div>
       <ul class="notes" id="stk-notes" aria-live="polite"></ul>
-      <div class="go"><button class="btn" id="stk-print" type="button"><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg>Imprimir hoja</button></div>
+      <div class="go"><button class="btn primary" id="stk-pdf" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Crear PDF y guardar hoja</button></div>
+      <p class="hint">El PDF sale a tamaño A4 exacto, con las marcas, listo para imprimir al 100 % en casa o en la copistería. La hoja se guarda en la nube tal cual se imprimió, para cortarla después desde el PC aunque cambies los dibujos.</p>
+      <h3 class="section-title">Hojas guardadas</h3>
+      <div class="stk-list" id="sheet-list"></div>
+      <h3 class="section-title">Cortar</h3>
+      <p class="hint" id="sheet-sel"></p>
       <p class="toolline" id="stk-toolline"></p>
       <div class="go"><button class="btn primary" id="stk-search" type="button" data-needs="job"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg>Buscar marcas</button></div>
       <div class="go" id="stk-next" hidden>
@@ -1104,7 +1114,8 @@ function updateUi() {
   $('#stk-next').hidden = !reg || S.registered.mode !== 'stk';
   $('#stk-cut').disabled = b;
   $('#stk-finish').disabled = b;
-  for (const el of $$('#panel-stk [data-skey], #s-rot, #stk-list input, #stk-list button')) el.disabled = b || reg;
+  for (const el of $$('#panel-stk [data-skey], #s-rot, #stk-list input, #stk-list button, #stk-pdf, #sheet-list button')) el.disabled = b || reg;
+  if (typeof curSheet === 'function' && !curSheet()) $('#stk-search').disabled = true;
   $('#btn-targets').disabled = b;
   $('#btn-finish').disabled = b;
   for (const el of $$('#panel-test [data-key]')) el.disabled = b || reg || (el.dataset.key === 'depth' && SET.tool !== 'autoblade');
@@ -1438,6 +1449,11 @@ function cloud() {
 function subscribe() {
   if (CL.unsub) return;
   log('info', 'Conectado a la nube: escuchando los dibujos de HandyDraw.');
+  SH.unsub = CL.fb.db.collection('sheets').onSnapshot(snap => {
+    SH.list = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    if (SH.sel && !SH.list.some(x => x.id === SH.sel)) SH.sel = null;
+    renderSheets(); drawMat();
+  }, err => log('err', 'La nube no deja leer las hojas guardadas: ' + err.message + '. Revisa que las reglas de Firestore permitan la colección sheets.'));
   CL.unsub = CL.fb.db.collection('stickers').onSnapshot(snap => {
     const before = new Map(STK.docs.map(d => [d.id, d.updatedAt]));
     STK.docs = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -1446,7 +1462,7 @@ function subscribe() {
     queueStk();
   }, err => { log('err', 'La nube no deja leer las pegatinas: ' + err.message + '. Revisa las reglas de Firestore.'); });
 }
-function unsubscribe() { CL.unsub?.(); CL.unsub = null; STK.docs = []; STK.loaded = false; queueStk(); }
+function unsubscribe() { CL.unsub?.(); CL.unsub = null; SH.unsub?.(); SH.unsub = null; STK.docs = []; STK.loaded = false; SH.list = []; SH.sel = null; queueStk(); renderSheets(); }
 function cloudUI() {
   const box = $('#cloud-ui'), cfg = cloudCfg();
   if (CL.user) {
@@ -1565,10 +1581,10 @@ function rdp(pts, eps) {
   return pts.filter((_, i) => keep[i]);
 }
 // pegatina: el dibujo en reposo + borde blanco que sigue la silueta (con cierre para unir piezas) + su contorno de corte en mm
-function renderStk(d, P, wmm) {
-  const key = `${d.id}|${P.upd}|${wmm}|${SHEET.border}|${SHEET.join}`;
+function renderStk(d, P, wmm, bo = SHEET.border, jo = SHEET.join) {
+  const key = `${d.id}|${P.upd}|${wmm}|${bo}|${jo}`;
   const hit = STK.rend.get(key); if (hit) return hit;
-  const bb = P.box, [LW, LH] = UFMTS[P.fmt], cw = bb[2] - bb[0], ch = bb[3] - bb[1], s = wmm * PXMM / cw, bp = SHEET.border * PXMM, jp = SHEET.join * PXMM, pad = Math.ceil(bp + jp) + 4;
+  const bb = P.box, [LW, LH] = UFMTS[P.fmt], cw = bb[2] - bb[0], ch = bb[3] - bb[1], s = wmm * PXMM / cw, bp = bo * PXMM, jp = jo * PXMM, pad = Math.ceil(bp + jp) + 4;
   const W = Math.ceil(cw * s) + pad * 2, H = Math.ceil(ch * s) + pad * 2;
   const art = document.createElement('canvas'); art.width = W; art.height = H;
   const ax = art.getContext('2d', { willReadFrequently: true });
@@ -1596,7 +1612,7 @@ function renderStk(d, P, wmm) {
   const contour = traceOuter(mask, W, H).map(poly => { const mm = rdp(poly.map(([x, y]) => [(x - x0 + .5) / PXMM, (y - y0 + .5) / PXMM]), .07); mm.push(mm[0]); return mm; });
   const pv = document.createElement('canvas'), k = 100 / 300; pv.width = Math.max(1, Math.round(cw2 * k)); pv.height = Math.max(1, Math.round(ch2 * k));
   pv.getContext('2d').drawImage(crop, 0, 0, pv.width, pv.height);
-  const r = { w: cw2 / PXMM, h: ch2 / PXMM, print: crop.toDataURL('image/png'), prev: pv.toDataURL('image/png'), contour };
+  const r = { w: cw2 / PXMM, h: ch2 / PXMM, c: crop, prev: pv.toDataURL('image/png'), contour };
   STK.rend.set(key, r);
   if (STK.rend.size > 80) STK.rend.delete(STK.rend.keys().next().value);
   return r;
@@ -1690,7 +1706,7 @@ async function refreshStk() {
     const P = await prepDoc(d); if (tok !== STK.tok) return;
     if (!P.box) continue;
     const r = renderStk(d, P, it.w);
-    for (let i = 0; i < it.qty; i++) list.push({ d, r });
+    for (let i = 0; i < it.qty; i++) list.push({ d, r, w: it.w });
     await sleep(0); if (tok !== STK.tok) return;
   }
   // prueba varios órdenes y se queda con el que mete más (y, a igualdad, ocupa menos alto)
@@ -1750,35 +1766,121 @@ for (const el of $$('#panel-stk [data-skey]')) {
 $('#s-rot').value = String(SHEET.rot);
 $('#s-rot').addEventListener('change', e => { SHEET.rot = +e.target.value; saveSheet(); queueStk(); });
 function stkMatSVG() {
-  const g = S.registered ? S.registered.g : regGeom(), A = stkArea();
+  const sh = curSheet();
+  if (sh) {
+    let s = markRects(sh.g).map(r => `<rect x="${f3(r[0])}" y="${f3(r[1])}" width="${f3(r[2])}" height="${f3(r[3])}" fill="#000"/>`).join('');
+    if (!S.cutDone.stk.length) s += pathsSVG(sheetPaths(sh), true);
+    return s;
+  }
+  const g = regGeom(), A = stkArea();
   let s = markRects(g).map(r => `<rect x="${f3(r[0])}" y="${f3(r[1])}" width="${f3(r[2])}" height="${f3(r[3])}" fill="#000"/>`).join('');
   s += `<rect x="${f3(A.x)}" y="${f3(A.y)}" width="${f3(A.w)}" height="${f3(A.h)}" fill="none" stroke="#9AA59F" stroke-width=".3" stroke-dasharray="1.5 1.5"/>`;
   for (const [kx, ky, kw, kh] of A.keep) s += `<rect x="${f3(A.x + kx)}" y="${f3(A.y + ky)}" width="${kw}" height="${kh}" fill="url(#hatch)" opacity=".7"/>`;
   for (const p of STK.placed) s += stkImg(p, p.r.prev);
-  if (!S.cutDone.stk.length) s += pathsSVG(stkPaths(), true);
+  if (!S.cutDone.stk.length) s += pathsSVG(STK.placed.flatMap(p => p.polys.map(poly => poly.map(([x, y]) => [p.px + x, p.py + y]))), true);
   return s;
 }
-const stkPaths = () => STK.placed.flatMap(p => p.polys.map(poly => poly.map(([x, y]) => [p.px + x, p.py + y])));
-function stkSheetSVG() {
-  const P = PAPERS[SET.paper], g = regGeom();
-  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${P.w}mm" height="${P.h}mm" viewBox="0 0 ${P.w} ${P.h}"><rect width="${P.w}" height="${P.h}" fill="#fff"/>`;
-  s += markRects(g).map(r => `<rect x="${f3(r[0])}" y="${f3(r[1])}" width="${f3(r[2])}" height="${f3(r[3])}" fill="#000"/>`).join('');
-  for (const p of STK.placed) s += stkImg(p, p.r.print);
-  return s + '</svg>';
+
+// ---- hojas guardadas: el PDF tal cual se imprime y, en la nube, la colocación y las líneas de corte congeladas
+const SH = { list: [], sel: null, unsub: null };
+const curSheet = () => SH.sel ? SH.list.find(x => x.id === SH.sel) || null : null;
+const sheetPaths = sh => (sh.items || []).flatMap(it => (it.polys || []).map(str => str.split(' ').map(q => { const [x, y] = q.split(',').map(Number); return [it.px + x, it.py + y]; })));
+async function makePdf(placed, paper, g) {
+  const P = PAPERS[paper] || PAPERS.A4, W = Math.round(P.w * PXMM), H = Math.round(P.h * PXMM);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.scale(PXMM, PXMM);
+  for (const p of placed) {
+    x.save(); x.translate(p.px - p.mx + p.r.w / 2, p.py - p.my + p.r.h / 2); x.rotate(p.ang * Math.PI / 180); x.translate(-p.r.w / 2, -p.r.h / 2);
+    x.drawImage(p.r.c, 0, 0, p.r.w, p.r.h); x.restore();
+  }
+  const jpg = new Uint8Array(await (await new Promise(r => c.toBlob(r, 'image/jpeg', .93))).arrayBuffer());
+  const k = 72 / 25.4, n = v => (+v).toFixed(3), pw = n(P.w * k), ph = P.h * k;
+  // las marcas van como vectores negros puros, no dentro de la foto
+  const content = `q ${pw} 0 0 ${n(ph)} 0 0 cm /Im0 Do Q\n0 g\n` + markRects(g).map(([rx, ry, rw, rh]) => `${n(rx * k)} ${n(ph - (ry + rh) * k)} ${n(rw * k)} ${n(rh * k)} re f`).join('\n') + '\n';
+  const enc = t => new TextEncoder().encode(t), parts = [], offs = [];
+  let len = 0;
+  const push = u => { parts.push(u); len += u.length; };
+  push(enc('%PDF-1.4\n'));
+  const obj = (i, body, stream) => { offs[i] = len; push(enc(`${i} 0 obj\n${body}\n`)); if (stream) { push(enc('stream\n')); push(stream); push(enc('\nendstream\n')); } push(enc('endobj\n')); };
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${n(ph)}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>`);
+  const cs = enc(content); obj(4, `<< /Length ${cs.length} >>`, cs);
+  obj(5, `<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>`, jpg);
+  const xref = len;
+  let t = `xref\n0 6\n0000000000 65535 f \n`;
+  for (let i = 1; i <= 5; i++) t += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+  push(enc(t + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`));
+  return new Blob(parts, { type: 'application/pdf' });
 }
-$('#stk-print').addEventListener('click', () => {
+async function deliver(blob, name) {
+  const f = new File([blob], name, { type: 'application/pdf' });
+  if (/iPhone|iPad|Android/i.test(navigator.userAgent) && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const fileName = name => name.normalize('NFD').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.pdf';
+$('#stk-pdf').addEventListener('click', async e => {
   if (!STK.placed.length) { log('warn', 'No hay pegatinas en la hoja.'); return; }
-  const P = PAPERS[SET.paper];
-  $('#print-sheet').innerHTML = stkSheetSVG();
-  $('#page-style').textContent = `@page{size:${P.w}mm ${P.h}mm;margin:0}`;
-  log('info', 'Al imprimir: escala 100 % o «tamaño real», márgenes «Ninguno», calidad alta. Las marcas tienen que salir negras.');
-  window.print();
+  if (!CL.user) { log('warn', 'Entra en la nube para poder guardar la hoja.'); return; }
+  const btn = e.currentTarget; btn.disabled = true;
+  try {
+    const g = regGeom(), now = new Date();
+    const name = 'Hoja ' + now.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) + ' ' + now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    const pdf = await makePdf(STK.placed, SET.paper, g);
+    const doc = {
+      name, createdAt: Date.now(), paper: SET.paper, g: { ox: g.ox, oy: g.oy, W: g.W, L: g.L, t: g.t, arm: g.arm }, border: SHEET.border, join: SHEET.join,
+      items: STK.placed.map(p => ({
+        doc: p.d.id, name: p.d.name || '', ver: p.d.updatedAt || 0, w: p.w, ang: p.ang, px: +p.px.toFixed(3), py: +p.py.toFixed(3), mx: +p.mx.toFixed(4), my: +p.my.toFixed(4),
+        polys: p.polys.map(poly => poly.map(([x, y]) => `${f3(x)},${f3(y)}`).join(' '))
+      }))
+    };
+    const ref = await CL.fb.db.collection('sheets').add(doc);
+    SH.sel = ref.id;
+    log('ok', `«${name}» guardada en la nube con ${doc.items.length} pegatinas.`);
+    await deliver(pdf, fileName(name));
+    log('info', 'Imprime el PDF al 100 % («tamaño real»), sin ajustar a la página y sin ahorro de tinta. Después mide que la hoja no esté escalada.');
+  } catch (err) { log('err', 'No se pudo crear la hoja: ' + (err.code || err.message)); }
+  btn.disabled = false; renderSheets(); drawMat();
+});
+function renderSheets() {
+  const el = $('#sheet-list');
+  if (!CL.user) { el.innerHTML = ''; $('#sheet-sel').textContent = ''; updateUi(); return; }
+  el.innerHTML = SH.list.length ? SH.list.map(sh => {
+    const when = new Date(sh.createdAt || 0).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return `<div class="sh-row${sh.id === SH.sel ? ' sel' : ''}"><div><div class="nm">${esc(sh.name || 'Hoja')}</div><small>${(sh.items || []).length} pegatinas · ${esc(when)}</small></div>
+      <div class="acts"><button class="btn small" type="button" data-sh="${esc(sh.id)}" data-a="sel">${sh.id === SH.sel ? 'Elegida' : 'Cortar esta'}</button><button class="btn small" type="button" data-sh="${esc(sh.id)}" data-a="pdf">PDF</button><button class="btn small" type="button" data-sh="${esc(sh.id)}" data-a="del" aria-label="Borrar hoja"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button></div></div>`;
+  }).join('') : '<p class="hint">Aún no has guardado ninguna hoja.</p>';
+  const sh = curSheet();
+  $('#sheet-sel').textContent = sh ? `Vas a cortar «${sh.name}». Mete en la máquina esa hoja impresa.` : 'Elige en Hojas guardadas la hoja que has impreso. Mientras no elijas ninguna, la base muestra la hoja que estás montando.';
+  updateUi();
+}
+$('#sheet-list').addEventListener('click', async e => {
+  const b = e.target.closest('[data-sh]'); if (!b || S.busy || S.registered) return;
+  const sh = SH.list.find(x => x.id === b.dataset.sh); if (!sh) return;
+  if (b.dataset.a === 'sel') { SH.sel = SH.sel === sh.id ? null : sh.id; S.cutDone.stk = []; renderSheets(); drawMat(); return; }
+  if (b.dataset.a === 'del') {
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = '¿Borrar?'; setTimeout(renderSheets, 3000); return; }
+    try { await CL.fb.db.collection('sheets').doc(sh.id).delete(); log('info', `«${sh.name}» borrada.`); } catch (err) { log('err', 'No se pudo borrar: ' + (err.code || err.message)); }
+    return;
+  }
+  if (b.dataset.a === 'pdf') {
+    // se rehace con los dibujos de la nube solo si no han cambiado desde que se guardó la hoja
+    const changed = (sh.items || []).filter(it => { const d = STK.docs.find(x => x.id === it.doc); return !d || (d.updatedAt || 0) !== it.ver; });
+    if (changed.length) { log('warn', `No puedo rehacer el PDF de «${sh.name}»: ${[...new Set(changed.map(c => c.name || 'un dibujo'))].join(', ')} ha cambiado o se ha borrado desde entonces. La hoja se puede seguir cortando si la tienes impresa.`); return; }
+    b.disabled = true;
+    try {
+      const placed = [];
+      for (const it of sh.items) { const d = STK.docs.find(x => x.id === it.doc), P = await prepDoc(d); placed.push({ r: renderStk(d, P, it.w, sh.border, sh.join), px: it.px, py: it.py, ang: it.ang, mx: it.mx, my: it.my }); }
+      await deliver(await makePdf(placed, sh.paper, sh.g), fileName(sh.name || 'Hoja'));
+    } catch (err) { log('err', 'No se pudo rehacer el PDF: ' + err.message); }
+    b.disabled = false;
+  }
 });
 async function stkSearch() {
-  if (!STK.placed.length) { log('warn', 'No hay pegatinas en la hoja.'); return; }
-  const bad = preflight().filter(x => x[0] === 'err');
-  if (bad.length) { log('err', 'Corrige la geometría de las marcas antes de buscar: ' + bad[0][1]); return; }
-  const g = regGeom(), t = toolParams();
+  const sh = curSheet();
+  if (!sh) { log('warn', 'Elige primero en Hojas guardadas la hoja que has impreso.'); return; }
+  const g = { ...sh.g, arm: sh.g.arm || 20, targets: [] }, t = toolParams();
   let res = null;
   $('#stk-result').hidden = true;
   S.cutDone.stk = [];
@@ -1791,9 +1893,9 @@ async function stkSearch() {
   S.lastReg = { ok: res.ok, ms: res.ms, resp: res.resp };
   const box = $('#stk-result'); box.hidden = false;
   if (res.ok) {
-    S.registered = { g, t, mode: 'stk', paths: stkPaths() };
+    S.registered = { g, t, mode: 'stk', paths: sheetPaths(sh) };
     box.className = 'result ok';
-    box.innerHTML = `<h3><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Marcas encontradas en ${secs(res.ms / 1000)}</h3><ul><li>Ya puedes cortar las ${STK.placed.length} pegatinas.</li></ul>`;
+    box.innerHTML = `<h3><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Marcas encontradas en ${secs(res.ms / 1000)}</h3><ul><li>Ya puedes cortar las ${(sh.items || []).length} pegatinas de «${esc(sh.name)}».</li></ul>`;
     log('ok', `Marcas encontradas en ${secs(res.ms / 1000)}.`);
   } else {
     const d = diagnoseFail(res);
@@ -1944,7 +2046,7 @@ if (!('usb' in navigator)) {
   $('#usb-banner').hidden = false;
   log('err', msg);
 }
-window.__flamaCut = { S, SET, pathCmds, shapePaths, regGeom, markRects, sheetSVG, explainCmd, STK, SHEET, CL, queueStk, refreshStk, stkSheetSVG, renderStkList };
+window.__flamaCut = { S, SET, pathCmds, shapePaths, regGeom, markRects, sheetSVG, explainCmd, STK, SHEET, CL, SH, queueStk, refreshStk, makePdf, renderSheets, sheetPaths };
 cloudUI();
 if (cloudCfg()) cloud().catch(() => {});
 })();
