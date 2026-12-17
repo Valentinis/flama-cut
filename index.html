@@ -411,7 +411,7 @@ details.adv summary{cursor:pointer;font-size:14px;color:var(--muted)}
         <label class="field">Borde blanco (mm)<input id="s-border" data-skey="border" type="number" min="0.5" max="8" step="0.5"></label>
         <label class="field">Unir piezas sueltas (mm)<input id="s-join" data-skey="join" type="number" min="0" max="15" step="0.5"></label>
         <label class="field">Separación (mm)<input id="s-gap" data-skey="gap" type="number" min="1" max="15" step="0.5"></label>
-        <label class="field">Giros<select id="s-rot"><option value="1">Sin girar</option><option value="4">Cada 90°</option><option value="8">Cada 45°</option></select></label>
+        <label class="field">Giros<select id="s-rot"><option value="36">Giro libre</option><option value="1">Sin girar</option></select></label>
       </div>
       <ul class="notes" id="stk-notes" aria-live="polite"></ul>
       <div class="go"><button class="btn primary" id="stk-pdf" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Crear PDF y guardar hoja</button></div>
@@ -1002,7 +1002,7 @@ const matEl = $('#mat');
 function drawMat() {
   const m = S.model, P = PAPERS[SET.paper], useMat = SET.mat === 'mat';
   const cw = useMat ? m.matW : m.freeW, ch = useMat ? m.matH : Math.max(P.h, 280);
-  const W = Math.max(cw, P.w), H = Math.max(ch, P.h);
+  const W = Math.max(cw, P.w), H = Math.max(ch, P.h, activeTab === 'stk' && !S.registered && typeof curSheet === 'function' && !curSheet() && STK.out?.length ? STK.outBottom + 4 : 0);
   const vx = -11, vy = -15, vw = W + 22, vh = H + 26;
   matEl.setAttribute('viewBox', `${vx} ${vy} ${vw} ${vh}`);
   let s = `<defs><pattern id="hatch" width="2.4" height="2.4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V2.4" stroke="#9AA59F" stroke-width=".45"/></pattern></defs>`;
@@ -1430,7 +1430,7 @@ const loadJs = u => new Promise((res, rej) => { const el = document.createElemen
 const cloudCfg = () => { try { return JSON.parse(localStorage.getItem(CKEY) || 'null'); } catch { return null; } };
 const CL = { fb: null, user: null, ready: null, unsub: null };
 const STK = { docs: [], loaded: false, prep: new Map(), rend: new Map(), placed: [], over: 0, missing: 0, total: 0, tok: 0 };
-let SHEET = (() => { const d = { items: {}, border: 3, join: 5, gap: 3, rot: 4 }; try { return { ...d, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch { return d; } })();
+let SHEET = (() => { const d = { items: {}, border: 3, join: 5, gap: 3, rot: 36 }; try { return { ...d, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch { return d; } })();
 const saveSheet = () => { try { localStorage.setItem(SKEY, JSON.stringify(SHEET)); } catch {} };
 
 function cloud() {
@@ -1651,7 +1651,7 @@ function stkMask(r, ang) {
   }
   return (r.masks[key] = { ang, polys, bw, bh, pad, cw, chh, Wc, Hc, WW, dil, cor, mx, my });
 }
-function nest(list, A) {
+function nest(list, A, angSet = SHEET.rot === 1 ? 1 : 36) {
   const M = 40, AW = Math.floor(A.w / CELL), AH = Math.floor(A.h / CELL), GW = AW + M * 2, GH = AH + M * 2, G32 = Math.ceil(GW / 32) + 2;
   const occ = new Uint32Array(GH * G32);
   const mark = (x0, y0, w, h) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) occ[y * G32 + (x >> 5)] |= 1 << (x & 31); };
@@ -1675,28 +1675,38 @@ function nest(list, A) {
       for (let k = 0; k < m.WW; k++) { const v = m.cor[mo + k]; if (!v) continue; occ[ro + k] |= v << sft; if (sft) occ[ro + k + 1] |= v >>> (32 - sft); }
     }
   };
-  const angs = { 1: [0], 4: [0, 90, 180, 270], 8: [0, 45, 90, 135, 180, 225, 270, 315] }[SHEET.rot] || [0, 90, 180, 270];
-  const placed = []; let over = 0;
+  // giro libre: cada 10°, y después se afina ±5° y ±2,5° alrededor del mejor. Gana el que deja la pegatina más arriba (y luego más a la izquierda)
+  const coarse = angSet === 1 ? [0] : angSet === 4 ? [0, 90, 180, 270] : Array.from({ length: 36 }, (_, i) => i * 10);
+  const placed = [], left = [];
+  // la hoja solo se llena: para cada forma girada, el primer hueco nunca está antes que el de la vez anterior
+  const resume = new Map();
   for (const it of list) {
     let best = null;
-    for (const ang of angs) {
-      const m = stkMask(it.r, ang);
-      if (m.cw > AW || m.chh > AH) continue;
+    const tryAng = ang => {
+      const m = stkMask(it.r, ((ang % 360) + 360) % 360);
+      if (m.cw > AW || m.chh > AH) return;
       const y0 = M - m.pad, y1 = M + AH - m.pad - m.chh, x0 = M - m.pad, x1 = M + AW - m.pad - m.cw;
-      search: for (let gy = y0; gy <= y1; gy++) {
-        if (best && gy > best.gy) break;
-        for (let gx = x0; gx <= x1; gx++) {
-          if (best && gy === best.gy && gx >= best.gx) break;
-          if (fits(m, gx, gy)) { best = { m, gx, gy }; break search; }
+      const rs = resume.get(m) || { gy: y0, gx: x0, full: false };
+      if (rs.full) return;
+      for (let gy = rs.gy; gy <= y1; gy++) {
+        const bot = gy + m.pad + m.chh;
+        if (best && bot > best.bot) { resume.set(m, { gy, gx: x0, full: false }); return; }
+        for (let gx = gy === rs.gy ? rs.gx : x0; gx <= x1; gx++) {
+          if (best && bot === best.bot && gx >= best.gx) { resume.set(m, { gy, gx, full: false }); return; }
+          if (fits(m, gx, gy)) { best = { m, gx, gy, bot }; resume.set(m, { gy, gx, full: false }); return; }
         }
       }
-    }
-    if (!best) { over++; continue; }
+      resume.set(m, { full: true });
+    };
+    for (const ang of coarse) tryAng(ang);
+    if (best && angSet === 36) for (const step of [5, 2.5]) { const c = best.m.ang; tryAng(c - step); tryAng(c + step); }
+    if (!best) { left.push(it); continue; }
     put(best.m, best.gx, best.gy);
     const m = best.m;
     placed.push({ ...it, ang: m.ang, px: A.x + (best.gx - M + m.pad) * CELL, py: A.y + (best.gy - M + m.pad) * CELL, mx: m.mx, my: m.my, polys: m.polys });
   }
-  return { placed, over };
+  const over = left.length;
+  return { placed, over, left };
 }
 async function refreshStk() {
   const tok = ++STK.tok, list = [];
@@ -1712,13 +1722,18 @@ async function refreshStk() {
   // prueba varios órdenes y se queda con el que mete más (y, a igualdad, ocupa menos alto)
   const t0 = performance.now(), A = stkArea(), orders = [(a, b) => b.r.w * b.r.h - a.r.w * a.r.h, (a, b) => b.r.h - a.r.h, (a, b) => Math.max(b.r.w, b.r.h) - Math.max(a.r.w, a.r.h)];
   let res = null;
-  for (const o of orders) {
-    const r = nest(list.slice().sort(o), A), low = Math.max(0, ...r.placed.map(p => p.py + Math.max(...p.polys.flat().map(q => q[1]))));
+  const sets = SHEET.rot === 1 ? [1] : [4, 36];
+  for (const set of sets) for (const o of orders) {
+    const r = nest(list.slice().sort(o), A, set), low = Math.max(0, ...r.placed.map(p => p.py + Math.max(...p.polys.flat().map(q => q[1]))));
     if (!res || r.placed.length > res.placed.length || (r.placed.length === res.placed.length && low < res.low)) res = { ...r, low };
     await sleep(0); if (tok !== STK.tok) return;
   }
   if (tok !== STK.tok) return;
-  STK.placed = res.placed; STK.over = res.over; STK.total = list.length; STK.ms = performance.now() - t0;
+  // las que no caben se colocan debajo de la hoja, como si siguiera, para ver cuánto papel faltaría
+  let out = [];
+  if (res.left.length) { const P = PAPERS[SET.paper]; out = nest(res.left, { x: A.x, y: P.h + 10, w: A.w, h: 900, keep: [] }, SHEET.rot === 1 ? 1 : 4).placed; }
+  STK.placed = res.placed; STK.over = res.over; STK.out = out; STK.total = list.length; STK.ms = performance.now() - t0;
+  STK.outBottom = out.length ? Math.max(...out.map(p => p.py + Math.max(...p.polys.flat().map(q => q[1])))) : 0;
   renderStkList(); stkNotes(); drawMat();
 }
 // la imagen de la pegatina, girada y puesta en su sitio de la hoja
@@ -1744,7 +1759,7 @@ function stkNotes() {
   const n = STK.placed.length, out = [];
   if (n) out.push(['ok', `${n} ${n === 1 ? 'pegatina' : 'pegatinas'} en la hoja. El ancho que eliges es el del dibujo; el borde blanco va aparte.`]);
   else if (CL.user) out.push(['info', 'Elige cuántas quieres de cada pegatina con + y −.']);
-  if (STK.over) out.push(['warn', `${STK.over} no ${STK.over === 1 ? 'cabe' : 'caben'} en la hoja: baja el ancho o la cantidad.`]);
+  if (STK.over) out.push(['warn', `${STK.over} no ${STK.over === 1 ? 'cabe' : 'caben'} en la hoja. ${STK.over === 1 ? 'Está' : 'Están'} debajo, en transparente: ocupan unos ${Math.ceil(STK.outBottom - PAPERS[SET.paper].h - 10)} mm más de alto. Baja el ancho o la cantidad, o hazlas en otra hoja.`]);
   if (STK.missing) out.push(['warn', `${STK.missing} ${STK.missing === 1 ? 'pegatina de la hoja ya no está' : 'pegatinas de la hoja ya no están'} en HandyDraw (se borraron allí).`]);
   $('#stk-notes').innerHTML = out.map(([k, t]) => `<li class="n-${k}"><svg class="icon" aria-hidden="true"><use href="#${k === 'ok' ? 'i-check' : k === 'info' ? 'i-info' : 'i-alert'}"/></svg><span>${esc(t)}</span></li>`).join('');
 }
@@ -1763,6 +1778,7 @@ for (const el of $$('#panel-stk [data-skey]')) {
   const k = el.dataset.skey; el.value = SHEET[k];
   el.addEventListener('change', () => { const v = parseFloat(String(el.value).replace(',', '.')); if (Number.isFinite(v)) SHEET[k] = clamp(v, +el.min, +el.max); el.value = SHEET[k]; saveSheet(); queueStk(); });
 }
+if (SHEET.rot !== 1) SHEET.rot = 36;
 $('#s-rot').value = String(SHEET.rot);
 $('#s-rot').addEventListener('change', e => { SHEET.rot = +e.target.value; saveSheet(); queueStk(); });
 function stkMatSVG() {
@@ -1777,6 +1793,12 @@ function stkMatSVG() {
   s += `<rect x="${f3(A.x)}" y="${f3(A.y)}" width="${f3(A.w)}" height="${f3(A.h)}" fill="none" stroke="#9AA59F" stroke-width=".3" stroke-dasharray="1.5 1.5"/>`;
   for (const [kx, ky, kw, kh] of A.keep) s += `<rect x="${f3(A.x + kx)}" y="${f3(A.y + ky)}" width="${kw}" height="${kh}" fill="url(#hatch)" opacity=".7"/>`;
   for (const p of STK.placed) s += stkImg(p, p.r.prev);
+  if (STK.out?.length) {
+    const P = PAPERS[SET.paper];
+    s += `<text x="${f3(A.x)}" y="${f3(P.h + 7)}" font-size="4" font-family="Barlow, sans-serif" fill="#fff">No caben en la hoja</text><g opacity=".5">`;
+    for (const p of STK.out) s += stkImg(p, p.r.prev);
+    s += `<path d="${STK.out.flatMap(p => p.polys.map(poly => 'M' + poly.map(([x, y]) => `${f3(p.px + x)} ${f3(p.py + y)}`).join('L'))).join('')}" fill="none" stroke="#fff" stroke-width=".5" stroke-dasharray="2 1.4"/></g>`;
+  }
   if (!S.cutDone.stk.length) s += pathsSVG(STK.placed.flatMap(p => p.polys.map(poly => poly.map(([x, y]) => [p.px + x, p.py + y]))), true);
   return s;
 }
