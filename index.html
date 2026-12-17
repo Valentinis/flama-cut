@@ -414,7 +414,7 @@ details.adv summary{cursor:pointer;font-size:14px;color:var(--muted)}
         <label class="field">Giros<select id="s-rot"><option value="36">Giro libre</option><option value="1">Sin girar</option></select></label>
       </div>
       <ul class="notes" id="stk-notes" aria-live="polite"></ul>
-      <div class="go"><button class="btn primary" id="stk-pdf" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Crear PDF y guardar hoja</button></div>
+      <div class="go"><button class="btn primary" id="stk-pdf" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Crear PDF y guardar hoja</button><button class="btn" id="stk-new" type="button">Nueva hoja</button></div>
       <p class="hint">El PDF sale a tamaño A4 exacto, con las marcas, listo para imprimir al 100 % en casa o en la copistería. La hoja se guarda en la nube tal cual se imprimió, para cortarla después desde el PC aunque cambies los dibujos.</p>
       <h3 class="section-title">Hojas guardadas</h3>
       <div class="stk-list" id="sheet-list"></div>
@@ -1114,7 +1114,7 @@ function updateUi() {
   $('#stk-next').hidden = !reg || S.registered.mode !== 'stk';
   $('#stk-cut').disabled = b;
   $('#stk-finish').disabled = b;
-  for (const el of $$('#panel-stk [data-skey], #s-rot, #stk-list input, #stk-list button, #stk-pdf, #sheet-list button')) el.disabled = b || reg;
+  for (const el of $$('#panel-stk [data-skey], #s-rot, #stk-list input, #stk-list button, #stk-pdf, #stk-new, #sheet-list button')) el.disabled = b || reg;
   if (typeof curSheet === 'function' && !curSheet()) $('#stk-search').disabled = true;
   $('#btn-targets').disabled = b;
   $('#btn-finish').disabled = b;
@@ -1763,16 +1763,22 @@ function stkNotes() {
   if (STK.missing) out.push(['warn', `${STK.missing} ${STK.missing === 1 ? 'pegatina de la hoja ya no está' : 'pegatinas de la hoja ya no están'} en HandyDraw (se borraron allí).`]);
   $('#stk-notes').innerHTML = out.map(([k, t]) => `<li class="n-${k}"><svg class="icon" aria-hidden="true"><use href="#${k === 'ok' ? 'i-check' : k === 'info' ? 'i-info' : 'i-alert'}"/></svg><span>${esc(t)}</span></li>`).join('');
 }
+function backToEditor() { if (SH.sel && !S.registered) { SH.sel = null; S.cutDone.stk = []; renderSheets(); } }
+$('#stk-new').addEventListener('click', () => {
+  if (S.busy || S.registered) return;
+  for (const k of Object.keys(SHEET.items)) SHEET.items[k].qty = 0;
+  saveSheet(); backToEditor(); queueStk(); log('info', 'Hoja nueva: elige cuántas pegatinas quieres de cada dibujo.');
+});
 $('#stk-list').addEventListener('click', e => {
   const b = e.target.closest('[data-q]'); if (!b) return;
   const id = b.dataset.q, it = SHEET.items[id] || (SHEET.items[id] = { qty: 0, w: 50 });
-  it.qty = clamp(it.qty + +b.dataset.d, 0, 99); saveSheet(); queueStk();
+  it.qty = clamp(it.qty + +b.dataset.d, 0, 99); saveSheet(); backToEditor(); queueStk();
 });
 $('#stk-list').addEventListener('change', e => {
   const inp = e.target.closest('[data-w]'); if (!inp) return;
   const id = inp.dataset.w, it = SHEET.items[id] || (SHEET.items[id] = { qty: 0, w: 50 });
   const v = parseFloat(String(inp.value).replace(',', '.')); if (Number.isFinite(v)) it.w = clamp(Math.round(v), 10, 190);
-  inp.value = it.w; saveSheet(); queueStk();
+  inp.value = it.w; saveSheet(); backToEditor(); queueStk();
 });
 for (const el of $$('#panel-stk [data-skey]')) {
   const k = el.dataset.skey; el.value = SHEET[k];
@@ -1858,8 +1864,7 @@ $('#stk-pdf').addEventListener('click', async e => {
       }))
     };
     const ref = await CL.fb.db.collection('sheets').add(doc);
-    SH.sel = ref.id;
-    log('ok', `«${name}» guardada en la nube con ${doc.items.length} pegatinas.`);
+    log('ok', `«${name}» guardada en la nube con ${doc.items.length} pegatinas. Para cortarla, pulsa «Cortar esta» en Hojas guardadas.`);
     await deliver(pdf, fileName(name));
     log('info', 'Imprime el PDF al 100 % («tamaño real»), sin ajustar a la página y sin ahorro de tinta. Después mide que la hoja no esté escalada.');
   } catch (err) { log('err', 'No se pudo crear la hoja: ' + (err.code || err.message)); }
