@@ -1,0 +1,1853 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flama Cut</title>
+<meta name="theme-color" content="#2F5D4E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232F5D4E'/%3E%3Crect x='7' y='7' width='6' height='6' fill='%23fff'/%3E%3Cpath d='M25 7h-8v1.6h6.4V15H25zM7 25h8v-1.6H8.6V17H7z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --page:#E7EBE8;
+  --paper:#FCFCFA;
+  --ink:#252A28;
+  --muted:#5D6862;
+  --line:#D3D9D5;
+  --line-strong:#AAB5AF;
+  --mat:#2F5D4E;
+  --mat-deep:#264D40;
+  --cut:#E6007E;
+  --thru:#0091CF;
+  --warn:#D9A400;
+  --warn-bg:#FFF5D1;
+  --warn-ink:#6B5000;
+  --err:#C42B3A;
+  --err-bg:#FBE7E9;
+  --ok:#2E7A56;
+  --ok-bg:#E2F1E8;
+  --busy-bg:#DFF1FA;
+  --busy-ink:#005A80;
+  --console:#1C2320;
+  --console-2:#252E2A;
+  --console-ink:#DCE6E0;
+  --console-dim:#8FA197;
+  --r-s:4px;
+  --r-m:6px;
+  --font:"Barlow","Segoe UI",system-ui,sans-serif;
+  --cond:"Barlow Semi Condensed","Barlow","Segoe UI",sans-serif;
+  --mono:"Cascadia Mono",Consolas,"SFMono-Regular",Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--ink);font:400 15px/1.45 var(--font);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+h1,h2,h3{font-family:var(--cond);font-weight:600;margin:0;line-height:1.2}
+h2{font-size:18px}
+h3{font-size:15.5px}
+p{margin:0}
+a{color:inherit}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.icon{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+.app{display:grid;height:100vh;grid-template-columns:minmax(260px,300px) minmax(360px,1fr) minmax(340px,410px);grid-template-rows:auto minmax(0,1fr) clamp(190px,27vh,330px);grid-template-areas:"top top top" "machine bench actions" "console console console"}
+
+/* cabecera */
+.top{grid-area:top;display:flex;align-items:center;gap:16px;padding:10px 20px;background:var(--paper);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto;min-width:0}
+.brand>div{min-width:0}
+.logo{width:36px;height:36px;flex:none}
+.brand h1{font-size:23px}
+.sub{color:var(--muted);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 11px;border-radius:999px;background:#ECEFED;color:var(--muted);font-family:var(--cond);font-weight:600;font-size:15px;white-space:nowrap}
+.pill .dot{width:10px;height:10px;border-radius:50%;background:var(--line-strong)}
+.pill[data-k=ready]{background:var(--ok-bg);color:#1D5A3E}
+.pill[data-k=ready] .dot{background:var(--ok)}
+.pill[data-k=moving]{background:var(--busy-bg);color:var(--busy-ink)}
+.pill[data-k=moving] .dot{background:var(--thru);animation:pulse 1s ease-in-out infinite}
+.pill[data-k=empty],.pill[data-k=paused]{background:var(--warn-bg);color:var(--warn-ink)}
+.pill[data-k=empty] .dot,.pill[data-k=paused] .dot{background:var(--warn)}
+.pill[data-k=cancel],.pill[data-k=unknown],.pill[data-k=silent]{background:var(--err-bg);color:var(--err)}
+.pill[data-k=cancel] .dot,.pill[data-k=unknown] .dot,.pill[data-k=silent] .dot{background:var(--err)}
+@keyframes pulse{50%{opacity:.3}}
+.top-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+/* botones */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:7px 14px;border:1px solid var(--line-strong);border-radius:var(--r-m);background:var(--paper);cursor:pointer;font-weight:500;white-space:nowrap}
+.btn:hover{background:#F0F3F1}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--mat);border-color:var(--mat);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--mat-deep)}
+.btn.cut{background:var(--cut);border-color:var(--cut);color:#fff}
+.btn.cut:hover:not(:disabled){background:#C9006E}
+.btn.stop{background:var(--err);border-color:var(--err);color:#fff}
+.btn.small{min-height:32px;padding:4px 10px;font-size:14px}
+.btn:focus-visible,.tab:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.chip:focus-visible{outline:2px solid var(--thru);outline-offset:2px}
+
+/* máquina */
+.machine{grid-area:machine;overflow:auto;padding:18px 18px 28px;background:var(--paper);border-right:1px solid var(--line)}
+.plate{margin:12px 0 14px;border:1px solid var(--line-strong);border-radius:var(--r-s)}
+.plate>div{display:grid;grid-template-columns:104px 1fr;gap:10px;padding:7px 11px;border-top:1px solid var(--line)}
+.plate>div:first-child{border-top:0}
+.plate dt{color:var(--muted);font-family:var(--cond);font-weight:500;font-size:14px}
+.plate dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.plate dd small{display:block;font-weight:400;color:var(--muted);font-size:13px}
+.stack{display:flex;flex-wrap:wrap;gap:8px}
+.stack .btn{flex:1 1 auto}
+.sim-box{margin-top:16px;padding:12px;border:1px dashed var(--line-strong);border-radius:var(--r-s)}
+.sim-box h3{margin-bottom:6px}
+.sim-box .field{margin-top:8px}
+.check{display:flex;align-items:center;gap:8px;font-size:14px;margin:6px 0}
+.guide{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}
+.guide summary{cursor:pointer;font-family:var(--cond);font-weight:600;font-size:16px}
+.guide ol{padding-left:20px;margin:10px 0;font-size:14px}
+.guide li{margin:6px 0}
+.guide p{font-size:13.5px;color:var(--muted);margin-top:8px}
+.banner{margin-top:12px;padding:10px 12px;border-radius:var(--r-s);font-size:14px;background:var(--err-bg);color:var(--err)}
+kbd{font-family:var(--mono);font-size:12.5px;background:#EEF1EF;border:1px solid var(--line);border-radius:3px;padding:0 4px}
+
+/* base de corte */
+.bench{grid-area:bench;display:flex;flex-direction:column;min-height:0;min-width:0;padding:14px 20px 12px}
+.bench-head{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend svg{width:22px;height:12px}
+.mat-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding-top:10px}
+#mat{width:100%;height:100%;max-height:100%}
+.mat-caption{font-size:13.5px;color:var(--muted);text-align:center;margin-top:6px}
+.progress{display:flex;align-items:center;gap:12px;margin-top:8px;font-size:14px}
+.progress .bar{flex:1;height:6px;background:#D2DAD5;border-radius:3px;overflow:hidden}
+.progress .bar span{display:block;height:100%;width:0;background:var(--thru);transition:width .2s}
+
+/* acciones */
+.actions{grid-area:actions;overflow:auto;background:var(--paper);border-left:1px solid var(--line);display:flex;flex-direction:column}
+.tabs{display:flex;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--paper);z-index:1}
+.tab{flex:1;padding:13px 10px 11px;border:0;border-bottom:3px solid transparent;background:none;cursor:pointer;font-family:var(--cond);font-weight:600;font-size:16px;color:var(--muted)}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--mat)}
+.tabpanel{padding:16px 18px 28px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{padding:6px 12px;border:1px solid var(--line-strong);border-radius:999px;background:var(--paper);cursor:pointer;font-size:14px}
+.chip[aria-pressed=true]{background:var(--mat);border-color:var(--mat);color:#fff}
+.chip:disabled{opacity:.45;cursor:not-allowed}
+.hint{font-size:13.5px;color:var(--muted);margin:8px 0 0}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin-top:14px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:13.5px;color:var(--muted);font-family:var(--cond);font-weight:500}
+.field.wide{grid-column:1/-1}
+.field input,.field select{font-family:var(--font);font-size:15px;color:var(--ink);padding:7px 9px;border:1px solid var(--line-strong);border-radius:var(--r-s);background:#fff;min-height:38px;font-variant-numeric:tabular-nums;width:100%}
+.field input:disabled,.field select:disabled{background:#F1F3F2;color:var(--muted)}
+.go{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.go .btn{flex:1 1 auto}
+.section-title{margin-top:22px;padding-top:14px;border-top:1px solid var(--line)}
+.steps{margin:2px 0 0;padding-left:20px;font-size:14px}
+.steps li{margin:4px 0}
+.notes{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.notes li{display:grid;grid-template-columns:16px 1fr;gap:8px;font-size:14px;padding:8px 10px;border-radius:var(--r-s);background:#F2F4F3}
+.notes .icon{width:16px;height:16px;margin-top:2px}
+.notes .n-ok{background:var(--ok-bg)}.notes .n-ok .icon{color:var(--ok)}
+.notes .n-warn{background:var(--warn-bg)}.notes .n-warn .icon{color:#A97F00}
+.notes .n-err{background:var(--err-bg)}.notes .n-err .icon{color:var(--err)}
+.notes .n-info .icon{color:var(--thru)}
+.result{margin-top:14px;border:1px solid var(--line-strong);border-radius:var(--r-s);padding:12px}
+.result h3{display:flex;align-items:center;gap:8px}
+.result.ok{border-color:var(--ok)}
+.result.ok h3 .icon{color:var(--ok)}
+.result.fail{border-color:var(--err)}
+.result.fail h3 .icon{color:var(--err)}
+.result ul{margin:8px 0 0;padding-left:18px;font-size:14px}
+.result li{margin:6px 0}
+.result li b{font-weight:600}
+details.adv{margin-top:12px}
+details.adv summary{cursor:pointer;font-size:14px;color:var(--muted)}
+.toolline{font-size:14px;margin-top:14px;padding:9px 11px;background:#F2F4F3;border-radius:var(--r-s)}
+
+/* consola */
+.console{grid-area:console;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--console);color:var(--console-ink);min-height:0}
+.console-head{display:flex;align-items:center;gap:12px;padding:8px 16px;border-bottom:1px solid #303A35;flex-wrap:wrap}
+.console-head h2{font-size:16px;margin-right:auto}
+.console .check{color:var(--console-dim);margin:0}
+.btn.dark{background:var(--console-2);border-color:#3A4640;color:var(--console-ink)}
+.btn.dark:hover:not(:disabled){background:#2E3833}
+.log{list-style:none;margin:0;padding:6px 0;overflow:auto;font-size:13.5px}
+.log li{position:relative;display:grid;grid-template-columns:92px 14px minmax(90px,250px) 1fr;gap:10px;padding:2px 16px;align-items:baseline}
+.log li:hover{background:#232B27}
+.log time{color:var(--console-dim);font-variant-numeric:tabular-nums;font-size:12.5px}
+.log .icon{width:14px;height:14px;align-self:center}
+.log code{font-family:var(--mono);font-size:12.5px;color:#F3F6F4;overflow-wrap:anywhere}
+.log .k-rx code{color:#9FE0BB}
+.log .k-tx .icon{color:#F59AC9}
+.log .k-rx .icon{color:#7CD3A2}
+.log .k-info .icon{color:#78C6EA}
+.log .k-ok{color:#A8E6C2}
+.log .k-ok .icon{color:#7CD3A2}
+.log .k-warn{color:#F1D27A}
+.log .k-warn .icon{color:#F1C94A}
+.log .k-err{color:#FF9AA3}
+.log .k-err .icon{color:#FF7B86}
+.cmd{display:flex;gap:8px;padding:8px 16px 10px;border-top:1px solid #303A35}
+.cmd input{flex:1;min-width:0;font-family:var(--mono);font-size:14px;background:#141A17;border:1px solid #3A4640;border-radius:var(--r-s);color:#F3F6F4;padding:7px 10px}
+.cmd input::placeholder{color:#7D8E85}
+
+#print-sheet{display:none}
+.stk-list{display:flex;flex-direction:column;margin-top:8px}
+.stk-row{display:grid;grid-template-columns:52px minmax(0,1fr) 74px auto;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.stk-row:first-child{border-top:0}
+.stk-row img{width:52px;height:52px;object-fit:contain;background:#EEF1EF;border-radius:var(--r-s)}
+.stk-row .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stk-row small{display:block;color:var(--muted);font-size:12.5px}
+.stk-row input{width:100%;font:inherit;font-size:14px;padding:5px 6px;border:1px solid var(--line-strong);border-radius:var(--r-s);font-variant-numeric:tabular-nums}
+.qty{display:flex;align-items:center;gap:4px}
+.qty button{width:30px;height:30px;border:1px solid var(--line-strong);border-radius:var(--r-s);background:var(--paper);cursor:pointer;font-weight:600}
+.qty b{min-width:22px;text-align:center;font-variant-numeric:tabular-nums}
+.cloud-form{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.cloud-form textarea,.cloud-form input{font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--line-strong);border-radius:var(--r-s);background:#fff;width:100%}
+.cloud-form textarea{min-height:110px;font-family:var(--mono);font-size:12.5px}
+
+@media (max-width:1180px){
+  .app{height:auto;grid-template-columns:minmax(260px,320px) 1fr;grid-template-rows:auto auto auto auto;grid-template-areas:"top top" "machine bench" "machine actions" "console console"}
+  .bench{min-height:560px}
+  .console{height:380px}
+  .actions{border-left:0;border-top:1px solid var(--line)}
+}
+@media (max-width:760px){
+  .app{grid-template-columns:1fr;grid-template-areas:"top" "bench" "actions" "machine" "console"}
+  .top{flex-wrap:wrap;padding:10px 14px}
+  .machine{border-right:0;border-top:1px solid var(--line)}
+  .bench{min-height:470px;padding:12px}
+  .log li{grid-template-columns:76px 14px 1fr}
+  .log li>span:last-child{grid-column:3}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media print{
+  html,body{background:#fff;height:auto}
+  body>*:not(#print-sheet){display:none!important}
+  #print-sheet{display:block}
+  #print-sheet svg{display:block}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-usb" viewBox="0 0 24 24"><path d="M12 20V5"/><path d="M9.6 7.2L12 3l2.4 4.2z"/><circle cx="12" cy="20.2" r="1.5"/><path d="M12 15.5l-4.6-2.8V9.6"/><rect x="5.9" y="7" width="3" height="2.6"/><path d="M12 12.6l4.6-2.4V8.6"/><circle cx="16.6" cy="7.2" r="1.4"/></symbol>
+  <symbol id="i-sim" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/><path d="M10.5 7.6v4.8l4-2.4z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 1 0 17.7 17"/><path d="M20 4.5v7h-7"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7"/><path d="M6.5 9.5V20h11V9.5"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></symbol>
+  <symbol id="i-air" viewBox="0 0 24 24"><path d="M5 19V5h14v14H5" stroke-dasharray="2.4 2.6"/><circle cx="19" cy="5" r="2.3"/></symbol>
+  <symbol id="i-blade" viewBox="0 0 24 24"><path d="M3.5 20.5L10.2 13.8"/><path d="M10.2 13.8L20 4l-1.6 7.6-5.7 4.6z"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V3.5h10V9"/><path d="M7 17.5H5a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="6.5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 20h14"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="1.5"/><path d="M15.5 8.5V5.5A1.5 1.5 0 0 0 14 4H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5h3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12L20 4l-6 16-2.6-6.4z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5L9 17 19.5 6.5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4.4M12 17.2v.2"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.2"/></symbol>
+  <symbol id="i-tx" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></symbol>
+  <symbol id="i-rx" viewBox="0 0 24 24"><path d="M17 7L7 17M15 17H7V9"/></symbol>
+</svg>
+
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#2F5D4E"/><rect x="7" y="7" width="6" height="6" fill="#fff"/><path d="M25 7h-8v1.6h6.4V15H25zM7 25h8v-1.6H8.6V17H7z" fill="#fff"/><path d="M14.5 20.5l6-6" stroke="#E6007E" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <div>
+        <h1>Flama Cut</h1>
+        <p class="sub" id="device-line">Sin plotter conectado</p>
+      </div>
+    </div>
+    <div class="pill" id="pill" role="status" aria-live="polite"><span class="dot"></span><span id="pill-text">Desconectado</span></div>
+    <div class="top-actions">
+      <button class="btn primary" id="btn-connect" type="button"><svg class="icon" aria-hidden="true"><use href="#i-usb"/></svg>Conectar plotter</button>
+      <button class="btn" id="btn-sim" type="button"><svg class="icon" aria-hidden="true"><use href="#i-sim"/></svg>Probar sin máquina</button>
+      <button class="btn" id="btn-disconnect" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>Desconectar</button>
+      <button class="btn stop" id="btn-stop" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg>Parar</button>
+    </div>
+  </header>
+
+  <aside class="machine" aria-labelledby="h-machine">
+    <h2 id="h-machine">Máquina</h2>
+    <dl class="plate" id="plate"></dl>
+    <div class="stack">
+      <button class="btn small" id="btn-read" type="button" data-needs="conn"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Leer parámetros</button>
+      <button class="btn small" id="btn-home" type="button" data-needs="conn"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Volver al origen</button>
+      <button class="btn small" id="btn-reset" type="button" data-needs="conn"><svg class="icon" aria-hidden="true"><use href="#i-power"/></svg>Reiniciar</button>
+    </div>
+    <div class="banner" id="usb-banner" hidden></div>
+    <div class="sim-box" id="sim-box" hidden>
+      <h3>Simulación</h3>
+      <label class="check"><input type="checkbox" id="sim-loaded" checked> Material cargado</label>
+      <label class="check"><input type="checkbox" id="sim-fail"> Que no encuentre las marcas</label>
+      <label class="field">Herramienta puesta<select id="sim-tool"><option value="2">AutoBlade</option><option value="7">Lápiz</option><option value="0">Ninguna</option></select></label>
+    </div>
+    <details class="guide" id="guide" open>
+      <summary>Primeros pasos en Windows</summary>
+      <ol>
+        <li>Cierra Silhouette Studio y enciende la Portrait conectada por USB.</li>
+        <li>Descarga Zadig desde <a href="https://zadig.akeo.ie" target="_blank" rel="noopener">zadig.akeo.ie</a> y ábrelo.</li>
+        <li>En el menú <b>Options</b>, marca <b>List All Devices</b>.</li>
+        <li>Elige la Portrait en la lista. Puede salir con su nombre o como «USB Printing Support»; el USB ID tiene que empezar por <kbd>0B4D</kbd>.</li>
+        <li>A la derecha de la flecha elige <b>WinUSB</b> y pulsa <b>Replace Driver</b>.</li>
+        <li>Desenchufa y vuelve a enchufar la máquina, y pulsa <b>Conectar plotter</b>.</li>
+      </ol>
+      <p>Para volver a usar Silhouette Studio por USB: Administrador de dispositivos, clic derecho en la Portrait, Desinstalar el dispositivo, marca «Intentar quitar el controlador» y vuelve a enchufarla. Studio también puede usarla por Bluetooth sin tocar nada de esto.</p>
+      <p>La app tiene que abrirse en Chrome o Edge desde https o desde localhost.</p>
+    </details>
+  </aside>
+
+  <section class="bench" aria-labelledby="h-bench">
+    <div class="bench-head">
+      <h2 id="h-bench">Base de corte</h2>
+      <div class="legend" aria-hidden="true">
+        <span><svg viewBox="0 0 22 12"><path d="M1 6h20" stroke="#E6007E" stroke-width="2.2" stroke-dasharray="4 3"/></svg>Corte previsto</span>
+        <span><svg viewBox="0 0 22 12"><path d="M1 6h20" stroke="#E6007E" stroke-width="2.2"/></svg>Cortado</span>
+        <span><svg viewBox="0 0 22 12"><rect x="7" y="2" width="8" height="8" fill="#000"/></svg>Marcas</span>
+        <span><svg viewBox="0 0 22 12"><circle cx="11" cy="6" r="4.2" fill="none" stroke="#0091CF" stroke-width="2"/></svg>Cabezal</span>
+      </div>
+    </div>
+    <div class="mat-wrap"><svg id="mat" role="img" aria-label="Vista de la base de corte"></svg></div>
+    <p class="mat-caption" id="mat-caption"></p>
+    <div class="progress" id="progress" hidden><div class="bar"><span id="progress-bar"></span></div><span id="progress-text"></span></div>
+  </section>
+
+  <section class="actions" aria-label="Trabajos">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tab-test" aria-selected="true" aria-controls="panel-test" type="button">Corte de prueba</button>
+      <button class="tab" role="tab" id="tab-reg" aria-selected="false" aria-controls="panel-reg" type="button" tabindex="-1">Marcas de registro</button>
+      <button class="tab" role="tab" id="tab-stk" aria-selected="false" aria-controls="panel-stk" type="button" tabindex="-1">Pegatinas</button>
+    </div>
+
+    <div class="tabpanel" id="panel-test" role="tabpanel" aria-labelledby="tab-test">
+      <div class="chips" role="group" aria-label="Ajustes de partida">
+        <button class="chip" type="button" data-preset="kiss" aria-pressed="false">Corte parcial</button>
+        <button class="chip" type="button" data-preset="full" aria-pressed="false">Corte completo</button>
+        <button class="chip" type="button" data-preset="pen" aria-pressed="false">Lápiz</button>
+      </div>
+      <p class="hint">Son valores de partida. Afínalos con cortes de prueba en tu material.</p>
+      <div class="fields">
+        <label class="field">Herramienta<select id="f-tool" data-key="tool"><option value="autoblade">AutoBlade</option><option value="manual">Cuchilla manual</option><option value="pen">Lápiz</option></select></label>
+        <label class="field">Profundidad<input id="f-depth" data-key="depth" type="number" min="1" max="10" step="1" inputmode="numeric"></label>
+        <label class="field">Fuerza<input id="f-force" data-key="force" type="number" min="1" max="33" step="1" inputmode="numeric"></label>
+        <label class="field">Velocidad<input id="f-speed" data-key="speed" type="number" min="1" max="10" step="1" inputmode="numeric"></label>
+        <label class="field">Pasadas<input id="f-passes" data-key="passes" type="number" min="1" max="3" step="1" inputmode="numeric"></label>
+        <label class="field">Soporte<select id="f-mat" data-key="mat"><option value="mat" id="opt-mat">Base 8 × 12 in</option><option value="none">Sin base</option></select></label>
+      </div>
+      <h3 class="section-title">Figura de prueba</h3>
+      <div class="fields">
+        <label class="field wide">Figura<select id="f-shape" data-key="shape"><option value="sqtri">Cuadrado con triángulo</option><option value="square">Cuadrado</option><option value="circle">Círculo</option></select></label>
+        <label class="field">Tamaño (mm)<input id="f-size" data-key="size" type="number" min="5" max="80" step="1"></label>
+        <label class="field">Desde la izquierda (mm)<input id="f-x" data-key="x" type="number" min="0" max="215" step="0.5"></label>
+        <label class="field">Desde arriba (mm)<input id="f-y" data-key="y" type="number" min="0" max="300" step="0.5"></label>
+      </div>
+      <div class="go">
+        <button class="btn" id="btn-air" type="button" data-needs="job"><svg class="icon" aria-hidden="true"><use href="#i-air"/></svg>Trazar en el aire</button>
+        <button class="btn cut" id="btn-cut" type="button" data-needs="job"><svg class="icon" aria-hidden="true"><use href="#i-blade"/></svg>Cortar</button>
+      </div>
+      <p class="hint">Carga primero la base con el botón de la máquina. «Trazar en el aire» recorre el contorno con la herramienta levantada, para comprobar la posición sin cortar.</p>
+    </div>
+
+    <div class="tabpanel" id="panel-reg" role="tabpanel" aria-labelledby="tab-reg" hidden>
+      <ol class="steps">
+        <li>Imprime la hoja de prueba al 100 %.</li>
+        <li>Ponla recta en la esquina superior izquierda de la base y cárgala.</li>
+        <li>Busca las marcas y fíjate dónde se para el cabezal.</li>
+        <li>Corta las dianas y mide si el corte cae en su sitio.</li>
+      </ol>
+      <div class="fields">
+        <label class="field">Papel<select id="f-paper" data-key="paper"><option value="A4">A4</option><option value="Letter">Carta</option></select></label>
+        <label class="field">Grosor de marca (mm)<select id="f-thick" data-key="thick"><option value="0.3">0,3</option><option value="0.4">0,4</option><option value="0.5">0,5</option><option value="0.6">0,6</option><option value="0.8">0,8</option></select></label>
+        <label class="field">Marca desde la izquierda (mm)<input id="f-ox" data-key="ox" type="number" min="3" max="40" step="0.5"></label>
+        <label class="field">Marca desde arriba (mm)<input id="f-oy" data-key="oy" type="number" min="3" max="40" step="0.5"></label>
+        <label class="field">Separación horizontal (mm)<input id="f-W" data-key="W" type="number" min="100" max="210" step="0.5"></label>
+        <label class="field">Separación vertical (mm)<input id="f-L" data-key="L" type="number" min="120" max="290" step="0.5"></label>
+      </div>
+      <details class="adv">
+        <summary>Avanzado</summary>
+        <div class="fields">
+          <label class="field">Espera máxima (s)<input id="f-timeout" data-key="regTimeout" type="number" min="10" max="120" step="5"></label>
+          <label class="field">Orden TB51 / TB53<select id="f-swap" data-key="swap5153"><option value="no">Largo, grosor</option><option value="yes">Grosor, largo</option></select></label>
+        </div>
+        <p class="hint">Los dos proyectos libres de referencia mandan estos dos parámetros en orden distinto. Si las marcas fallan con todo lo demás bien, prueba el otro orden.</p>
+      </details>
+      <ul class="notes" id="reg-checks" aria-live="polite"></ul>
+      <div class="go">
+        <button class="btn" id="btn-print" type="button"><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg>Imprimir hoja</button>
+        <button class="btn" id="btn-svg" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Descargar SVG</button>
+      </div>
+      <p class="toolline" id="toolline"></p>
+      <div class="go">
+        <button class="btn primary" id="btn-search" type="button" data-needs="job"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg>Buscar marcas</button>
+      </div>
+      <div class="go" id="reg-next" hidden>
+        <button class="btn cut" id="btn-targets" type="button"><svg class="icon" aria-hidden="true"><use href="#i-blade"/></svg>Cortar dianas</button>
+        <button class="btn" id="btn-finish" type="button"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Terminar sin cortar</button>
+      </div>
+      <div class="result" id="reg-result" hidden></div>
+      <h3 class="section-title">Corrección fina</h3>
+      <p class="hint">Después de cortar las dianas, mide cuánto se desplazó el corte respecto al cuadrado negro fino. Usa números negativos si se fue a la izquierda o hacia arriba.</p>
+      <div class="fields">
+        <label class="field">Se fue a la derecha (mm)<input id="f-corrX" data-key="corrX" type="number" min="-5" max="5" step="0.05"></label>
+        <label class="field">Se fue hacia abajo (mm)<input id="f-corrY" data-key="corrY" type="number" min="-5" max="5" step="0.05"></label>
+      </div>
+      <p class="hint" id="corr-line"></p>
+    </div>
+
+    <div class="tabpanel" id="panel-stk" role="tabpanel" aria-labelledby="tab-stk" hidden>
+      <details class="adv" id="cloud-box" open style="margin-top:0"><summary>Conexión con HandyDraw</summary><div id="cloud-ui"></div></details>
+      <h3 class="section-title" style="margin-top:14px">Pegatinas de HandyDraw</h3>
+      <p class="hint">Las que marcas como «Pegatina» en HandyDraw. La hoja guarda solo la referencia: si cambias el dibujo en HandyDraw y lo guardas, aquí se usa la versión nueva.</p>
+      <div class="stk-list" id="stk-list"></div>
+      <div class="fields">
+        <label class="field">Borde blanco (mm)<input id="s-border" data-skey="border" type="number" min="0.5" max="8" step="0.5"></label>
+        <label class="field">Unir piezas sueltas (mm)<input id="s-join" data-skey="join" type="number" min="0" max="15" step="0.5"></label>
+        <label class="field">Separación (mm)<input id="s-gap" data-skey="gap" type="number" min="1" max="15" step="0.5"></label>
+      </div>
+      <ul class="notes" id="stk-notes" aria-live="polite"></ul>
+      <div class="go"><button class="btn" id="stk-print" type="button"><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg>Imprimir hoja</button></div>
+      <p class="toolline" id="stk-toolline"></p>
+      <div class="go"><button class="btn primary" id="stk-search" type="button" data-needs="job"><svg class="icon" aria-hidden="true"><use href="#i-target"/></svg>Buscar marcas</button></div>
+      <div class="go" id="stk-next" hidden>
+        <button class="btn cut" id="stk-cut" type="button"><svg class="icon" aria-hidden="true"><use href="#i-blade"/></svg>Cortar pegatinas</button>
+        <button class="btn" id="stk-finish" type="button"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Terminar sin cortar</button>
+      </div>
+      <div class="result" id="stk-result" hidden></div>
+    </div>
+  </section>
+
+  <section class="console" aria-labelledby="h-console">
+    <div class="console-head">
+      <h2 id="h-console">Consola</h2>
+      <label class="check"><input type="checkbox" id="show-polls"> Mostrar consultas de estado</label>
+      <button class="btn dark small" id="btn-copy" type="button"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copiar registro</button>
+      <button class="btn dark small" id="btn-save" type="button"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Descargar</button>
+      <button class="btn dark small" id="btn-clear" type="button"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Limpiar</button>
+    </div>
+    <ol class="log" id="log" aria-label="Registro de la consola"></ol>
+    <form class="cmd" id="cmd-form" autocomplete="off">
+      <input id="cmd-input" type="text" spellcheck="false" placeholder="Comando manual, por ejemplo FG o TB71. Acepta <ESC> y \x1b" aria-label="Comando manual">
+      <button class="btn dark" type="submit" data-needs="conn"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>Enviar</button>
+    </form>
+  </section>
+</div>
+<div id="print-sheet"></div>
+<style id="page-style"></style>
+
+<script>
+(() => {
+'use strict';
+
+/* ============ utilidades ============ */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const ESC = '\x1b', ETX = '\x03';
+const C_INIT = ESC + '\x04', C_STATUS = ESC + '\x05', C_TOOL = ESC + '\x15';
+const su = mm => Math.round(mm * 20);                       // 1 mm = 20 unidades de la máquina
+const nf = (n, d = 1) => Number(n).toLocaleString('es-ES', { maximumFractionDigits: d });
+const f3 = n => String(+(+n).toFixed(3));
+const hex4 = n => n.toString(16).toUpperCase().padStart(4, '0');
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const strBytes = s => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 255; return u; };
+const bytesStr = a => { let s = ''; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return s; };
+const frame = c => c.startsWith(ESC) ? c : c + ETX;
+const nums = s => (s || '').split(',').map(x => parseInt(x, 10)).filter(n => !Number.isNaN(n));
+const secs = (n, d = 1) => nf(n, d) + '\u00a0s';
+const fmtBytes = n => n < 1024 ? `${n} B` : `${nf(n / 1024, 1)} kB`;
+function visible(s) {
+  if (s == null) return '';
+  let o = '';
+  for (const ch of s) {
+    const c = ch.charCodeAt(0);
+    if (c === 0x1b) o += '␛';
+    else if (c === 3) o += '␃';
+    else if (c < 32 || c > 126) o += '\\x' + c.toString(16).padStart(2, '0');
+    else o += ch;
+  }
+  return o;
+}
+class UserError extends Error {}
+class UserStop extends Error {}
+
+/* ============ máquinas ============ */
+const VENDOR = 0x0b4d;
+const PORTRAIT3 = { name: 'Portrait 3', supported: true, matCode: 3, matW: 203.2, matH: 304.8, matLabel: 'Base 8 × 12 in', freeW: 203, freeL: 18290 };
+const PORTRAIT4 = { name: 'Portrait 4', supported: true, matCode: 11, matW: 215.9, matH: 304.8, matLabel: 'Base 8,5 × 12 in', freeW: 216, freeL: 18290 };
+const MODELS = {
+  0x113a: PORTRAIT3, 0x113f: PORTRAIT4, 0x113b: PORTRAIT4,
+  0x1123: { name: 'Portrait' }, 0x1132: { name: 'Portrait 2' },
+  0x1121: { name: 'Cameo' }, 0x112b: { name: 'Cameo 2' }, 0x112f: { name: 'Cameo 3' },
+  0x1137: { name: 'Cameo 4' }, 0x1138: { name: 'Cameo 4 Plus' }, 0x1139: { name: 'Cameo 4 Pro' },
+  0x1140: { name: 'Cameo 5' }, 0x1141: { name: 'Cameo 5 Plus' }
+};
+function modelFor(pid) {
+  const m = MODELS[pid];
+  if (m && m.supported) return m;
+  return { ...PORTRAIT3, name: m ? m.name : 'Graphtec ' + hex4(pid), supported: false };
+}
+const PAPERS = { A4: { w: 210, h: 297, label: 'A4' }, Letter: { w: 215.9, h: 279.4, label: 'Carta' } };
+
+const STATUS = { '0': ['ready', 'Lista'], '1': ['moving', 'En movimiento'], '2': ['empty', 'Sin material'], '3': ['paused', 'En pausa'], '4': ['cancel', 'Cancelada'] };
+function parseStatus(r) {
+  if (r == null) return { key: 'silent', text: 'No responde', code: null };
+  const t = r.trim(), e = STATUS[t];
+  return e ? { key: e[0], text: e[1], code: t } : { key: 'unknown', text: `Estado raro (${visible(t)})`, code: t };
+}
+const TOOLS = { 0: 'Ninguna', 1: 'Cuchilla manual', 2: 'AutoBlade', 3: 'Cuchilla de corte profundo', 4: 'Cuchilla kraft', 5: 'Cuchilla rotativa', 7: 'Lápiz', 255: 'Error de herramienta' };
+function parseTool(r) {
+  if (r == null) return null;
+  const n = nums(r);
+  if (!n.length) return { code: null, text: visible(r.trim()) || 'Respuesta vacía' };
+  return { code: n[0], text: TOOLS[n[0]] ?? `Código ${n[0]}` };
+}
+
+/* ============ intérprete ============ */
+const MATNAMES = { 0: 'sin base', 1: 'base Cameo 12 × 12 in', 2: 'base Cameo 12 × 24 in', 3: 'base Portrait 8 × 12 in', 8: 'base Cameo 15 × 15 in', 9: 'base Cameo 24 × 24 in', 11: 'base Portrait 8,5 × 12 in' };
+const mmTxt = v => nf(v / 20, 2);
+function explainCmd(c) {
+  const fixed = {
+    [C_INIT]: 'Inicializar la máquina', [C_STATUS]: 'Pedir estado', [C_TOOL]: 'Pedir qué herramienta tiene puesta',
+    FG: 'Pedir modelo y firmware', TI: 'Pedir nombre', TO: 'Consulta TO (Silhouette Studio la hace al conectar)',
+    TB71: 'Pedir la calibración guardada del sensor óptico', FA: 'Pedir la calibración guardada de carro y rodillo',
+    FQ0: 'Consulta FQ0 (posiblemente la velocidad actual)', FQ2: 'Consulta FQ2 (posiblemente la compensación de cuchilla)',
+    FQ5: 'Consulta sobre las marcas de registro', U: 'Pedir la esquina inferior derecha del área útil',
+    '[': 'Pedir la esquina superior izquierda del área útil', FN0: 'Orientación vertical',
+    TB99: 'Activar las marcas de registro', 'TB55,1': 'Usar las marcas para corregir escala y giro',
+    L0: 'Línea continua', J0: 'Soltar la herramienta', SO0: 'Fijar el origen aquí', H: 'Volver a casa'
+  };
+  if (fixed[c]) return fixed[c];
+  let m;
+  if ((m = /^TG(\d+)$/.exec(c))) return 'Soporte: ' + (MATNAMES[m[1]] ?? 'código ' + m[1]);
+  if ((m = /^TB50,(\d+)$/.exec(c))) return m[1] === '0' ? 'Modo vertical' : 'Modo horizontal';
+  if ((m = /^\\(-?\d+),(-?\d+)$/.exec(c))) return `Límite superior izquierdo en ${mmTxt(m[2])} × ${mmTxt(m[1])} mm`;
+  if ((m = /^Z(\d+),(\d+)$/.exec(c))) return `Área útil de ${mmTxt(m[2])} mm de ancho por ${mmTxt(m[1])} mm de largo`;
+  if ((m = /^FX(\d+)/.exec(c))) return `Fuerza ${m[1]}`;
+  if ((m = /^!(\d+)/.exec(c))) return `Velocidad ${m[1]}`;
+  if ((m = /^TJ(\d+)$/.exec(c))) return `Aceleración ${m[1]}`;
+  if ((m = /^FC(\d+)/.exec(c))) return m[1] === '0' ? 'Sin compensación de giro' : `Compensación de giro de la cuchilla: ${mmTxt(m[1])} mm`;
+  if ((m = /^FE(\d)/.exec(c))) return m[1] === '0' ? 'No levantar la herramienta en las esquinas' : 'Levantar la herramienta en las esquinas';
+  if ((m = /^FF(\d+),(\d+),\d+$/.exec(c))) return `Esquinas vivas: ${nf(m[1] / 10)} mm al entrar, ${nf(m[2] / 10)} mm al salir`;
+  if ((m = /^TF(\d+),\d+$/.exec(c))) return `Profundidad de la AutoBlade: ${m[1]}`;
+  if ((m = /^TB52,(\d+)$/.exec(c))) return m[1] === '2' ? 'Tipo de marcas: cuadrado y dos esquinas' : 'Tipo de marcas ' + m[1];
+  if ((m = /^TB5([13]),(\d+)$/.exec(c))) return `Parámetro de marca TB5${m[1]}: ${mmTxt(m[2])} mm`;
+  if ((m = /^TB123,(\d+),(\d+),(\d+),(\d+)$/.exec(c))) return `Buscar marcas a ${mmTxt(m[2])} mm en horizontal y ${mmTxt(m[1])} mm en vertical, empezando en ${mmTxt(m[4])} × ${mmTxt(m[3])} mm`;
+  if ((m = /^TB23,(\d+),(\d+)$/.exec(c))) return `Registro manual: ${mmTxt(m[2])} × ${mmTxt(m[1])} mm`;
+  if ((m = /^M(-?[\d.]+),(-?[\d.]+)$/.exec(c))) return `Mover sin cortar a ${mmTxt(m[2])} × ${mmTxt(m[1])} mm`;
+  if ((m = /^D(-?[\d.]+),(-?[\d.]+)$/.exec(c))) return `Cortar hasta ${mmTxt(m[2])} × ${mmTxt(m[1])} mm`;
+  if ((m = /^J(\d)$/.exec(c))) return 'Elegir portaherramientas ' + m[1];
+  if ((m = /^FW(\d+)$/.exec(c))) return 'Material ' + m[1];
+  if ((m = /^FY(\d)$/.exec(c))) return `FY${m[1]}: arrastre reforzado o reinicio de cuchilla, según el modelo`;
+  return 'Comando sin descripción';
+}
+function explainResp(c, r) {
+  const t = r.trim();
+  if (c === C_STATUS) return 'Estado: ' + parseStatus(r).text;
+  if (c === C_TOOL) return 'Herramienta: ' + parseTool(r).text;
+  if (c === 'FG') return 'Modelo y firmware: ' + t;
+  if (c === 'TB71') { const [a = 0, b = 0] = nums(t); return (a || b) ? `Desfase del sensor guardado: ${nf(a / 20, 2)} mm en vertical, ${nf(b / 20, 2)} mm en horizontal` : 'El sensor no tiene desfase guardado'; }
+  if (c === 'FA') { const [a = 0, b = 0] = nums(t); return (a || b) ? `Corrección guardada: carro ${nf(a / 100, 2)} %, rodillo ${nf(b / 100, 2)} %` : 'Carro y rodillo sin corrección guardada'; }
+  if (/^TB1?23,/.test(c)) return t === '0' ? 'Marcas encontradas' : `No encontró las marcas (código ${t || 'vacío'})`;
+  return 'Respuesta: ' + (t || '(vacía)');
+}
+
+/* ============ consola ============ */
+const logEl = $('#log');
+const LOG = [];
+let showPolls = false;
+const KLABEL = { tx: 'ENV', rx: 'REC', info: 'INFO', ok: 'OK', warn: 'AVISO', err: 'ERROR' };
+const KICON = { tx: 'i-tx', rx: 'i-rx', info: 'i-info', ok: 'i-check', warn: 'i-alert', err: 'i-alert' };
+const stamp = d => d.toLocaleTimeString('es-ES', { hour12: false }) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+function log(kind, text, raw = '', extra = {}) {
+  if (extra.poll && !showPolls) return;
+  const e = { t: new Date(), kind, text, raw: visible(raw), full: extra.full ? visible(extra.full) : '' };
+  LOG.push(e);
+  if (LOG.length > 6000) LOG.splice(0, 1000);
+  const li = document.createElement('li');
+  li.className = 'k-' + kind;
+  li.innerHTML = `<time>${stamp(e.t)}</time><svg class="icon" aria-hidden="true"><use href="#${KICON[kind]}"/></svg><code><span class="sr">${KLABEL[kind]} </span>${esc(e.raw)}</code><span>${esc(text)}</span>`;
+  const stick = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 60;
+  logEl.append(li);
+  while (logEl.childElementCount > 800) logEl.firstElementChild.remove();
+  if (stick) logEl.scrollTop = logEl.scrollHeight;
+}
+function exportText() {
+  const head = [
+    'Flama Cut, registro de consola',
+    'Fecha: ' + new Date().toLocaleString('es-ES'),
+    'Máquina: ' + (S.connected ? `${S.model.name} (${S.vidpid})${S.fw ? ', ' + S.fw : ''}` : 'sin conectar'),
+    'Herramienta: ' + toolSummary(),
+    'Marcas: ' + regSummary(),
+    ''
+  ];
+  return head.concat(LOG.map(e => `${stamp(e.t)}  ${KLABEL[e.kind].padEnd(5)}  ${(e.full || e.raw).padEnd(22)}  ${e.text}`)).join('\r\n');
+}
+
+/* ============ enlace USB ============ */
+class UsbLink {
+  constructor(dev) { this.dev = dev; this.kind = 'usb'; this.onData = null; this.onLost = null; this.running = false; this.info = ''; }
+  async open() {
+    const d = this.dev;
+    await d.open();
+    if (d.configuration === null) await d.selectConfiguration(1);
+    let hit = null;
+    for (const itf of d.configuration.interfaces) {
+      for (const alt of (itf.alternates || [itf.alternate])) {
+        const out = alt.endpoints.find(e => e.direction === 'out' && e.type === 'bulk');
+        const inn = alt.endpoints.find(e => e.direction === 'in' && e.type === 'bulk');
+        if (out && inn) { hit = { itf, alt, out, inn }; break; }
+      }
+      if (hit) break;
+    }
+    if (!hit) throw new Error('No encuentro los canales de datos de la máquina (endpoints bulk).');
+    await d.claimInterface(hit.itf.interfaceNumber);
+    if (hit.alt.alternateSetting) await d.selectAlternateInterface(hit.itf.interfaceNumber, hit.alt.alternateSetting);
+    this.ifn = hit.itf.interfaceNumber;
+    this.epOut = hit.out.endpointNumber;
+    this.epIn = hit.inn.endpointNumber;
+    this.readSize = Math.max(64, hit.inn.packetSize || 64);
+    this.info = `interfaz ${this.ifn}, salida ${this.epOut}, entrada ${this.epIn}, paquetes de ${hit.inn.packetSize} B`;
+    this.running = true;
+    this._loop();
+  }
+  async _loop() {
+    let fails = 0;
+    while (this.running) {
+      try {
+        const r = await this.dev.transferIn(this.epIn, this.readSize);
+        fails = 0;
+        if (r.status === 'stall') { try { await this.dev.clearHalt('in', this.epIn); } catch {} continue; }
+        if (r.status === 'babble') log('warn', 'La máquina mandó más datos de los esperados en un paquete.');
+        if (r.data && r.data.byteLength) this.onData?.(new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength));
+      } catch (e) {
+        if (!this.running) break;
+        if (!this.dev.opened || ++fails >= 5) { this.running = false; this.onLost?.(e); break; }
+        log('warn', 'Error leyendo de la máquina: ' + e.message);
+        await sleep(300);
+      }
+    }
+  }
+  async write(bytes) {
+    const r = await this.dev.transferOut(this.epOut, bytes);
+    if (r.status !== 'ok') throw new Error('La máquina no aceptó el envío (' + r.status + ')');
+    return r.bytesWritten;
+  }
+  async close() {
+    this.running = false;
+    try { await this.dev.releaseInterface(this.ifn); } catch {}
+    try { await this.dev.close(); } catch {}
+  }
+}
+
+/* ============ máquina simulada ============ */
+class SimLink {
+  constructor() {
+    this.kind = 'sim'; this.info = 'simulación'; this.onData = null; this.onMove = null;
+    this.loaded = true; this.tool = 2; this.fail = false; this.speed = 5;
+    this.buf = ''; this.segs = []; this.tail = { x: 0, y: 0 }; this.endT = 0; this.org = { x: 0, y: 0 }; this.closed = false;
+  }
+  async open() {}
+  async close() { this.closed = true; }
+  _reply(s, delay = 12) { setTimeout(() => { if (!this.closed) this.onData?.(strBytes(s + ETX)); }, Math.max(5, delay)); }
+  async write(bytes) {
+    const s = bytesStr(bytes);
+    let i = 0;
+    while (i < s.length) {
+      if (s[i] === ESC && !this.buf) { this._cmd(s.slice(i, i + 2)); i += 2; continue; }
+      const j = s.indexOf(ETX, i);
+      if (j < 0) { this.buf += s.slice(i); break; }
+      const c = this.buf + s.slice(i, j);
+      this.buf = ''; i = j + 1;
+      this._cmd(c);
+    }
+    await sleep(3);
+    return bytes.length;
+  }
+  _go(x, y, cut, ms) {
+    const now = performance.now(), t0 = Math.max(now, this.endT), a = this.tail;
+    const d = Math.hypot(x - a.x, y - a.y);
+    const v = (cut ? 14 : 40) * this.speed;
+    const t1 = t0 + (ms ?? Math.max(30, d / v * 1000));
+    this.segs.push({ x0: a.x, y0: a.y, x1: x, y1: y, t0, t1, cut });
+    this.tail = { x, y };
+    this.endT = t1;
+    this.onMove?.();
+  }
+  headAt(now) {
+    this.segs = this.segs.filter(s => s.t1 > now - 1000);
+    for (const s of this.segs) {
+      if (now >= s.t0 && now < s.t1) { const k = (now - s.t0) / (s.t1 - s.t0); return { x: s.x0 + (s.x1 - s.x0) * k, y: s.y0 + (s.y1 - s.y0) * k }; }
+    }
+    const done = this.segs.filter(s => s.t1 <= now).pop();
+    return done ? { x: done.x1, y: done.y1 } : (now < this.endT ? { x: this.segs[0]?.x0 ?? 0, y: this.segs[0]?.y0 ?? 0 } : this.tail);
+  }
+  active(now) { return now < this.endT; }
+  _cmd(c) {
+    let m;
+    if (c === C_STATUS) return this._reply(!this.loaded ? '2' : performance.now() < this.endT ? '1' : '0');
+    if (c === C_TOOL) return this._reply(`${this.tool},0`);
+    if (c === C_INIT) { this.org = { x: 0, y: 0 }; return; }
+    if (c === 'FG') return this._reply('PORTRAIT3 V1.04  ', 90);
+    if (c === 'TB71' || c === 'FA') return this._reply('    0,    0');
+    if ((m = /^!(\d+)/.exec(c))) { this.speed = clamp(+m[1], 1, 30); return; }
+    if ((m = /^TB1?23,(\d+),(\d+)(?:,(\d+),(\d+))?$/.exec(c))) {
+      const h = +m[1] / 20, w = +m[2] / 20, top = m[3] ? +m[3] / 20 + 10 : 10, left = m[4] ? +m[4] / 20 + 10 : 10;
+      const ok = this.loaded && !this.fail;
+      this._go(left + 2.5, top + 2.5, false, 900);
+      if (ok) {
+        this._go(left + w - 1, top + 1, false, 1300);
+        this._go(left + 1, top + h - 1, false, 1700);
+        this._go(left + 2.5, top + 2.5, false, 1100);
+        this.org = { x: left, y: top };
+      } else {
+        this._go(left + 12, top + 2.5, false, 1000);
+        this._go(left + 2.5, top + 12, false, 1000);
+      }
+      return this._reply(ok ? '    0' : '    1', this.endT - performance.now() + 40);
+    }
+    if ((m = /^([MD])(-?[\d.]+),(-?[\d.]+)$/.exec(c))) { this._go(this.org.x + +m[3] / 20, this.org.y + +m[2] / 20, m[1] === 'D'); return; }
+    if (c === '\\0,0') { this.org = { x: 0, y: 0 }; return; }
+  }
+}
+
+/* ============ protocolo ============ */
+const stats = { tx: 0, rx: 0 };
+class Plotter {
+  constructor(link) {
+    this.link = link; this.rx = []; this.waiter = null; this.chain = Promise.resolve(); this.lateUntil = 0;
+    link.onData = u => this._data(u);
+  }
+  exclusive(fn) { const run = this.chain.then(() => fn()); this.chain = run.then(() => {}, () => {}); return run; }
+  _data(u) {
+    stats.rx += u.length;
+    for (const b of u) {
+      if (b === 3) { const s = bytesStr(this.rx); this.rx = []; this._frame(s); }
+      else this.rx.push(b);
+    }
+  }
+  _frame(s) {
+    const w = this.waiter;
+    if (w) { this.waiter = null; clearTimeout(w.timer); w.resolve(s); return; }
+    log('rx', 'Mensaje que no esperaba (respuesta tardía o aviso de la máquina)', s + ETX);
+  }
+  cancelWait() { const w = this.waiter; if (w) { this.waiter = null; clearTimeout(w.timer); w.resolve(null); } }
+  _expect(ms) {
+    return new Promise(resolve => {
+      const w = { resolve, timer: 0 };
+      w.timer = setTimeout(() => { if (this.waiter === w) this.waiter = null; this.lateUntil = performance.now() + 1500; resolve(null); }, ms);
+      this.waiter = w;
+    });
+  }
+  async _write(str) { const b = strBytes(str); await this.link.write(b); stats.tx += b.length; renderPlate(); }
+  async _q(c, ms = 1500, quiet = false) {
+    if (performance.now() < this.lateUntil) await sleep(250);
+    log('tx', explainCmd(c), frame(c), { poll: quiet });
+    const p = this._expect(ms);
+    try { await this._write(frame(c)); } catch (e) { this.cancelWait(); throw e; }
+    const r = await p;
+    if (r == null) log('info', `Sin respuesta en ${nf(ms / 1000)} s`, '', { poll: quiet });
+    else log('rx', explainResp(c, r), r + ETX, { poll: quiet });
+    return r;
+  }
+  async _c(cmds) { for (const c of cmds) log('tx', explainCmd(c), frame(c)); await this._write(cmds.map(frame).join('')); }
+  async status(quiet = true) { return parseStatus(await this._q(C_STATUS, 1500, quiet)); }
+
+  async waitReady(ms, allowEmpty = false) {
+    const t0 = performance.now();
+    while (performance.now() - t0 < ms) {
+      if (S.abort) throw new UserStop();
+      const st = await this.status(true);
+      setStatus(st);
+      if (st.key === 'ready' || (allowEmpty && st.key === 'empty')) return true;
+      if (st.key === 'empty') throw new UserError('La máquina se ha quedado sin material a mitad del trabajo.');
+      await sleep(st.key === 'moving' ? 150 : 400);
+    }
+    log('warn', 'La máquina sigue ocupada después de esperar. Sigo con el trabajo.');
+    return false;
+  }
+  async prepare() {
+    const st = await this.status(false);
+    setStatus(st);
+    if (st.key === 'empty') throw new UserError('No hay material cargado. Pon la base y pulsa el botón de carga de la máquina.');
+    if (st.key === 'paused') throw new UserError('La máquina está en pausa. Quita la pausa y vuelve a probar.');
+    if (st.key === 'silent') throw new UserError('La máquina no contesta. Apágala y enciéndela, y vuelve a conectar.');
+    if (st.key === 'moving') { log('info', 'La máquina está ocupada; espero a que termine.'); await this.waitReady(60000); }
+    await this._c([C_INIT]);
+    const fg = await this._q('FG', 10000);
+    if (fg) S.fw = fg.trim();
+    S.tb71 = await this._q('TB71', 1500);
+    S.fa = await this._q('FA', 1500);
+    renderPlate();
+  }
+  async mat(m) { await this._c([`TG${m.code}`, 'FN0', 'TB50,0', '\\0,0', `Z${su(m.h)},${su(m.w)}`]); }
+  async toolSetup(t) {
+    const tool = parseTool(await this._q(C_TOOL, 1500));
+    if (tool) { S.tool = tool; renderPlate(); }
+    const pen = t.kind === 'pen';
+    if (tool && tool.code != null) {
+      if (pen && tool.code !== 7) log('warn', `Vas a usar ajustes de lápiz, pero la máquina dice que tiene puesta: ${tool.text}.`);
+      if (!pen && tool.code === 7) log('warn', 'La máquina tiene puesto el lápiz y vas a usar ajustes de cuchilla.');
+    }
+    const cmds = [`FX${t.force},1`, 'TJ0', `!${t.speed},1`, 'FC0,1,1', 'FE0,1',
+      ...(pen ? ['FF0,0,1', 'FF0,0,1'] : ['FF1,0,1', 'FF1,1,1']),
+      `FX${t.force},1`, 'TJ3', pen ? 'FC0,1,1' : 'FC18,1,1'];
+    if (t.kind === 'autoblade') {
+      if (tool && tool.code != null && tool.code !== 0 && tool.code !== 2) log('warn', `No ajusto la profundidad: la máquina dice que tiene ${tool.text}, no una AutoBlade.`);
+      else cmds.push(`TF${t.depth},1`);
+    }
+    await this._c(cmds);
+  }
+  async regSearch(g, st) {
+    const len = su(20), th = su(g.t);
+    await this._c(['TB50,0', 'TB99', 'TB52,2', `TB51,${st.swap5153 ? th : len}`, `TB53,${st.swap5153 ? len : th}`, 'TB55,1']);
+    const cmd = `TB123,${su(g.L)},${su(g.W)},${su(Math.max(g.oy - 10, 0))},${su(Math.max(g.ox - 10, 0))}`;
+    const t0 = performance.now();
+    S.searching = { t0, max: st.regTimeout };
+    const resp = await this._q(cmd, st.regTimeout * 1000);
+    S.searching = null;
+    if (S.abort) throw new UserStop();
+    return { ok: resp != null && resp.trim() === '0', resp, ms: performance.now() - t0 };
+  }
+  async sendPaths(cmds, label) {
+    const chunks = [];
+    let cur = '';
+    for (const c of cmds) { const p = frame(c); if (cur && cur.length + p.length > 1024) { chunks.push(cur); cur = ''; } cur += p; }
+    if (cur) chunks.push(cur);
+    const cuts = cmds.filter(c => c[0] === 'D').length;
+    log('tx', `${cmds.length} órdenes de movimiento, ${cuts} de corte, en ${chunks.length} ${chunks.length === 1 ? 'bloque' : 'bloques'}`,
+      cmds.length > 1 ? `${cmds[0]} ... ${cmds[cmds.length - 1]}` : cmds[0], { full: cmds.map(frame).join('') });
+    for (let i = 0; i < chunks.length; i++) {
+      if (S.abort) throw new UserStop();
+      await this._write(chunks[i]);
+      progress(`${label}: bloque ${i + 1} de ${chunks.length}`, (i + 1) / chunks.length);
+      if (i < chunks.length - 1) await this.waitReady(120000);
+    }
+  }
+  async end(allowEmpty = false) { await this._c(['L0', '\\0,0', 'M0,0', 'J0', 'FN0', 'TB50,0']); await this.waitReady(120000, allowEmpty); }
+}
+
+/* ============ estado y ajustes ============ */
+const S = {
+  link: null, plotter: null, model: PORTRAIT3, vidpid: '', connected: false, busy: false, abort: false, polling: false,
+  status: null, tool: null, fw: null, tb71: null, fa: null, lastReg: null, registered: null, searching: null,
+  cutDone: { test: [], reg: [], stk: [] }, head: null, toolPollOk: true, toolMiss: 0, silent: 0, anim: false
+};
+const DEF = { tool: 'autoblade', depth: 1, force: 10, speed: 5, passes: 1, mat: 'mat', shape: 'sqtri', size: 15, x: 15, y: 15,
+  paper: 'A4', thick: 0.5, ox: 10, oy: 10, W: 170, L: 260, regTimeout: 40, swap5153: false, corrX: 0, corrY: 0 };
+const LIMITS = { depth: [1, 10, 0], force: [1, 33, 0], speed: [1, 10, 0], passes: [1, 3, 0], size: [5, 80, 1], x: [0, 215, 2], y: [0, 300, 2],
+  ox: [3, 40, 2], oy: [3, 40, 2], W: [100, 210, 2], L: [120, 290, 2], regTimeout: [10, 120, 0], corrX: [-5, 5, 2], corrY: [-5, 5, 2] };
+const PRESETS = {
+  kiss: { tool: 'autoblade', depth: 1, force: 10, speed: 5, passes: 1 },
+  full: { tool: 'autoblade', depth: 5, force: 30, speed: 3, passes: 2 },
+  pen: { tool: 'pen', force: 10, speed: 5, passes: 1 }
+};
+const KEY = 'flamacut.v1';
+let SET = (() => { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEF }; } })();
+const saveSet = () => { try { localStorage.setItem(KEY, JSON.stringify(SET)); } catch {} };
+let activeTab = 'test';
+
+const toolParams = () => ({ kind: SET.tool, force: SET.force, speed: SET.speed, depth: SET.depth, passes: SET.passes });
+function toolSummary(t = toolParams()) {
+  const name = { autoblade: 'AutoBlade', manual: 'cuchilla manual', pen: 'lápiz' }[t.kind];
+  return `${name[0].toUpperCase() + name.slice(1)}${t.kind === 'autoblade' ? `, profundidad ${t.depth}` : ''}, fuerza ${t.force}, velocidad ${t.speed}, ${t.passes} ${t.passes === 1 ? 'pasada' : 'pasadas'}`;
+}
+const regSummary = () => `${PAPERS[SET.paper].label}, origen ${nf(SET.ox)} × ${nf(SET.oy)} mm, separación ${nf(SET.W)} × ${nf(SET.L)} mm, grosor ${nf(SET.thick)} mm`;
+function matCfg() {
+  const m = S.model;
+  return SET.mat === 'mat' ? { code: m.matCode, w: m.matW, h: m.matH } : { code: 0, w: m.freeW, h: m.freeL };
+}
+
+/* ============ geometría ============ */
+function shapePaths() {
+  const { shape, size: s, x, y } = SET;
+  const sq = (x0, y0, w) => [[x0, y0], [x0 + w, y0], [x0 + w, y0 + w], [x0, y0 + w], [x0, y0]];
+  if (shape === 'square') return [sq(x, y, s)];
+  if (shape === 'circle') {
+    const r = s / 2, cx = x + r, cy = y + r, n = 72, c = [];
+    for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; c.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
+    return [c];
+  }
+  const m = s * 0.22;
+  return [[[x + m, y + s - m], [x + s / 2, y + m], [x + s - m, y + s - m], [x + m, y + s - m]], sq(x, y, s)];
+}
+function withOvercut(paths, len = 0.5) {
+  return paths.map(p => {
+    const a = p[0], z = p[p.length - 1];
+    if (p.length < 3 || Math.hypot(a[0] - z[0], a[1] - z[1]) > 1e-6) return p;
+    const b = p[1], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (d < 1e-6) return p;
+    const k = Math.min(len, d) / d;
+    return [...p, [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]];
+  });
+}
+const repeatPasses = (paths, n) => paths.flatMap(p => Array.from({ length: n }, () => p));
+function pathCmds(paths, off = { x: 0, y: 0 }) {
+  const out = [];
+  for (const p of paths) {
+    if (p.length < 2) continue;
+    out.push(`M${su(p[0][1] + off.y)},${su(p[0][0] + off.x)}`);
+    for (let i = 1; i < p.length; i++) out.push(`D${su(p[i][1] + off.y)},${su(p[i][0] + off.x)}`);
+  }
+  return out;
+}
+const moveCmds = paths => paths.flat().map(([x, y]) => `M${su(y)},${su(x)}`);
+const inside = (paths, w, h) => paths.every(p => p.every(([x, y]) => x >= 0 && y >= 0 && x <= w && y <= h));
+
+function regGeom() {
+  const { ox, oy, W, L, thick: t } = SET;
+  return { ox, oy, W, L, t, arm: 20,
+    targets: [[ox + 30, oy + 30], [ox + W - 30, oy + 30], [ox + 30, oy + L - 30], [ox + W - 30, oy + L - 30], [ox + W / 2, oy + L / 2]] };
+}
+// Marcas tipo Cameo/Portrait: cuadrado de 5 mm arriba a la izquierda y dos esquinas en L.
+// Las medidas de separación van hasta el borde exterior de cada esquina.
+function markRects(g) {
+  return [
+    [g.ox, g.oy, 5, 5],
+    [g.ox + g.W - g.arm, g.oy, g.arm, g.t], [g.ox + g.W - g.t, g.oy, g.t, g.arm],
+    [g.ox, g.oy + g.L - g.t, g.arm, g.t], [g.ox, g.oy + g.L - g.arm, g.t, g.arm]
+  ];
+}
+const targetPaths = g => g.targets.map(([cx, cy]) => [[cx - 2, cy - 2], [cx + 2, cy - 2], [cx + 2, cy + 2], [cx - 2, cy + 2], [cx - 2, cy - 2]]);
+
+function preflight() {
+  const P = PAPERS[SET.paper], g = regGeom(), out = [];
+  const right = g.ox + g.W, bottom = g.oy + g.L, reach = S.model.matW - 13;
+  if (g.ox < 5 || g.oy < 5) out.push(['warn', 'El cuadrado queda a menos de 5 mm del borde. Muchas impresoras no imprimen tan cerca y saldría cortado.']);
+  if (right > P.w - 4) out.push(['err', `La esquina de la derecha se sale del papel: ${nf(right)} mm en un papel de ${nf(P.w)} mm.`]);
+  else if (right > reach) out.push(['warn', `La esquina de la derecha queda a ${nf(right)} mm del borde. El sensor va en el lado izquierdo del cabezal y puede no llegar: prueba con una separación horizontal de ${nf(Math.floor(reach - g.ox))} mm o menos.`]);
+  if (bottom > P.h - 5) out.push(['err', `La esquina de abajo queda a ${nf(P.h - bottom)} mm del borde del papel; la mayoría de impresoras no llegan ahí.`]);
+  if (g.t < 0.4) out.push(['info', `Marcas finas (${nf(g.t)} mm): son más precisas, pero si la impresora tira a gris o va en modo ahorro el sensor puede no verlas.`]);
+  if (g.t > 0.6) out.push(['info', 'Marcas gruesas: el sensor las encuentra con más facilidad, pero el ajuste pierde algo de precisión.']);
+  if (!out.some(o => o[0] !== 'info')) out.unshift(['ok', 'Las marcas caben en el papel y dentro del recorrido del sensor.']);
+  return out;
+}
+function diagnoseFail(res) {
+  const sec = res.ms / 1000, g = regGeom(), list = [];
+  let title;
+  if (res.resp == null) {
+    title = `La máquina no contestó en ${secs(sec, 0)}`;
+    list.push(['Puede que siga buscando o que se haya bloqueado', 'Si el cabezal aún se mueve, espera. Si está quieto, pulsa Reiniciar, descarga la hoja y prueba otra vez; también puedes subir la espera máxima en Avanzado.']);
+  } else {
+    title = `No encontró las marcas (código ${res.resp.trim() || 'vacío'}) tras ${secs(sec)}`;
+    if (sec < 6) list.push(['Pista: falló rápido', `Lo más probable es que no viera el cuadrado de arriba a la izquierda. Comprueba que la hoja esté recta en la esquina de la base y que el cuadrado quede a ${nf(g.ox)} mm del borde izquierdo y a ${nf(g.oy)} mm del de arriba.`]);
+    else list.push(['Pista: tardó en fallar', 'Seguramente encontró el cuadrado y se perdió en una de las esquinas. Mide la barra de la hoja: si no da la medida, la impresora la escaló. Revisa también que las esquinas estén enteras.']);
+  }
+  list.push(['Mira dónde se para el cabezal', 'Primero busca el cuadrado de arriba a la izquierda, luego la esquina de arriba a la derecha y por último la de abajo a la izquierda. Donde se pare es la marca que no ve.']);
+  list.push(['Escala', 'Imprime al 100 % o «tamaño real», nunca «ajustar a la página».']);
+  list.push(['Negro de verdad', 'Sin modo borrador ni ahorro de tinta: las marcas tienen que salir negras, no grises.' + (g.t < 0.5 ? ' Prueba a subir el grosor a 0,5 mm.' : '')]);
+  list.push(['Brillos y luz', 'El papel brillante o laminado devuelve la luz del sensor. Prueba con papel mate y sin luz fuerte directa sobre la máquina.']);
+  list.push(['Zona limpia', 'Que no haya nada impreso a menos de 20 mm de las marcas.']);
+  return { title, list };
+}
+
+/* ============ dibujo de la base ============ */
+function dianaSVG(cx, cy, n, screen) {
+  const grey = screen ? '#8A948F' : '#8C8C8C';
+  const sq = (h, w, col) => `<rect x="${f3(cx - h)}" y="${f3(cy - h)}" width="${f3(2 * h)}" height="${f3(2 * h)}" fill="none" stroke="${col}" stroke-width="${w}"/>`;
+  return `<g>${sq(4, .1, grey)}${sq(3, .1, grey)}${sq(2.5, .08, grey)}${sq(2, .12, '#000')}${sq(1.5, .08, grey)}`
+    + `<path d="M${f3(cx - 6)} ${f3(cy)}H${f3(cx + 6)}M${f3(cx)} ${f3(cy - 6)}V${f3(cy + 6)}" stroke="${grey}" stroke-width=".08"/>`
+    + `<text x="${f3(cx + 4.8)}" y="${f3(cy - 4.8)}" font-size="2.6" font-family="Barlow, Arial, sans-serif" fill="#555">${n}</text></g>`;
+}
+function rulerSVG(x, y, len) {
+  let s = `<g stroke="#000" stroke-width=".15"><path d="M${f3(x)} ${f3(y)}H${f3(x + len)}`;
+  for (let i = 0; i <= len; i++) s += `M${f3(x + i)} ${f3(y)}v${f3(-(i % 10 === 0 ? 3 : i % 5 === 0 ? 2 : 1.1))}`;
+  s += `"/></g><text x="${f3(x)}" y="${f3(y + 3.4)}" font-size="2.6" font-family="Barlow, Arial, sans-serif" fill="#222">0</text>`;
+  s += `<text x="${f3(x + len)}" y="${f3(y + 3.4)}" font-size="2.6" font-family="Barlow, Arial, sans-serif" fill="#222" text-anchor="end">${len} mm</text>`;
+  return s;
+}
+function sheetSVG() {
+  const P = PAPERS[SET.paper], g = regGeom();
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${P.w}mm" height="${P.h}mm" viewBox="0 0 ${P.w} ${P.h}">`;
+  s += `<rect width="${P.w}" height="${P.h}" fill="#fff"/>`;
+  s += markRects(g).map(r => `<rect x="${f3(r[0])}" y="${f3(r[1])}" width="${f3(r[2])}" height="${f3(r[3])}" fill="#000"/>`).join('');
+  g.targets.forEach(([x, y], i) => { s += dianaSVG(x, y, i + 1, false); });
+  const rl = g.W >= 150 ? 100 : 50;
+  const rx = g.ox + 30, ry = g.oy + Math.min(54, g.L / 2 - 22);
+  s += rulerSVG(rx, ry, rl);
+  const lines = [
+    ['Hoja de prueba de marcas', 4.4, 600],
+    [`${P.label}. Cuadrado a ${nf(g.ox)} × ${nf(g.oy)} mm del borde.`],
+    [`Separación ${nf(g.W)} × ${nf(g.L)} mm, grosor ${nf(g.t)} mm.`],
+    ['Imprime al 100 %, sin ajustar a la página.'],
+    [`La barra de arriba tiene que medir ${rl} mm.`],
+    ['Pon la hoja recta en la esquina superior izquierda.'],
+    ['Cada corte debería caer sobre su cuadrado negro fino.']
+  ];
+  let ty = g.oy + g.L / 2 + 15;
+  const limit = g.oy + g.L - 38;
+  for (const [txt, size = 3.1, weight = 400] of lines) {
+    if (ty > limit) break;
+    s += `<text x="${f3(g.ox + 30)}" y="${f3(ty)}" font-family="Barlow, Arial, sans-serif" font-size="${size}" font-weight="${weight}" fill="#222">${esc(txt)}</text>`;
+    ty += size * 1.75;
+  }
+  return s + '</svg>';
+}
+
+const matEl = $('#mat');
+function drawMat() {
+  const m = S.model, P = PAPERS[SET.paper], useMat = SET.mat === 'mat';
+  const cw = useMat ? m.matW : m.freeW, ch = useMat ? m.matH : Math.max(P.h, 280);
+  const W = Math.max(cw, P.w), H = Math.max(ch, P.h);
+  const vx = -11, vy = -15, vw = W + 22, vh = H + 26;
+  matEl.setAttribute('viewBox', `${vx} ${vy} ${vw} ${vh}`);
+  let s = `<defs><pattern id="hatch" width="2.4" height="2.4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V2.4" stroke="#9AA59F" stroke-width=".45"/></pattern></defs>`;
+  if (useMat) {
+    s += `<rect x="${vx + 2}" y="${vy + 2}" width="${vw - 4}" height="${vh - 4}" rx="6" fill="#2F5D4E"/>`;
+    const step = 12.7;
+    let grid = '', major = '';
+    for (let i = 0; i * step <= cw + .01; i++) (i % 2 ? grid : (major += '')) , (i % 2 ? (grid += `M${f3(i * step)} 0V${f3(ch)}`) : (major += `M${f3(i * step)} 0V${f3(ch)}`));
+    for (let j = 0; j * step <= ch + .01; j++) (j % 2 ? (grid += `M0 ${f3(j * step)}H${f3(cw)}`) : (major += `M0 ${f3(j * step)}H${f3(cw)}`));
+    s += `<path d="${grid}" stroke="#5C8B76" stroke-width=".22"/><path d="${major}" stroke="#93BCA6" stroke-width=".38"/>`;
+    for (let i = 1; i * 25.4 <= cw + .01; i++) s += `<text x="${f3(i * 25.4)}" y="-4.2" font-size="3.6" text-anchor="middle" fill="#CFE3D7" font-family="Barlow, sans-serif">${i}</text>`;
+    for (let j = 1; j * 25.4 <= ch + .01; j++) s += `<text x="-4.6" y="${f3(j * 25.4 + 1.2)}" font-size="3.6" text-anchor="middle" fill="#CFE3D7" font-family="Barlow, sans-serif">${j}</text>`;
+  } else {
+    s += `<rect x="${vx + 2}" y="${vy + 2}" width="${vw - 4}" height="${vh - 4}" rx="4" fill="#D7DDD9"/>`;
+  }
+  s += `<rect x="0" y="0" width="${P.w}" height="${P.h}" fill="#FDFDFB" stroke="#1B1F1D" stroke-opacity=".25" stroke-width=".3"/>`;
+  if (P.w > cw) s += `<rect x="${f3(cw)}" y="0" width="${f3(P.w - cw)}" height="${P.h}" fill="url(#hatch)"/><path d="M${f3(cw)} 0V${P.h}" stroke="#7F8A84" stroke-width=".35" stroke-dasharray="1.6 1.2"/>`;
+
+  const showStk = S.registered ? S.registered.mode === 'stk' : activeTab === 'stk';
+  const showReg = !showStk && (activeTab === 'reg' || !!S.registered);
+  if (showStk) {
+    s += stkMatSVG();
+  } else if (showReg) {
+    const g = S.registered ? S.registered.g : regGeom();
+    s += markRects(g).map(r => `<rect x="${f3(r[0])}" y="${f3(r[1])}" width="${f3(r[2])}" height="${f3(r[3])}" fill="#000"/>`).join('');
+    g.targets.forEach(([x, y], i) => { s += dianaSVG(x, y, i + 1, true); });
+    const shifted = targetPaths(g).map(p => p.map(([x, y]) => [x - SET.corrX, y - SET.corrY]));
+    s += pathsSVG(shifted, true);
+  } else {
+    s += pathsSVG(shapePaths(), true);
+  }
+  s += pathsSVG(showStk ? S.cutDone.stk : showReg ? S.cutDone.reg : S.cutDone.test, false);
+  s += `<path d="M-3.5 0H3.5M0 -3.5V3.5" stroke="${useMat ? '#FFFFFF' : '#252A28'}" stroke-width=".5"/>`;
+  if (S.connected) {
+    const h = S.head || { x: 0, y: 0 };
+    s += `<g id="head" transform="translate(${f3(h.x)} ${f3(h.y)})"><circle r="3.4" fill="#0091CF" fill-opacity=".14" stroke="#0091CF" stroke-width=".8"/><circle r=".7" fill="#0091CF"/></g>`;
+  }
+  matEl.innerHTML = s;
+  $('#mat-caption').textContent = `${m.name}, ${useMat ? m.matLabel.toLowerCase() : 'sin base'}, papel ${P.label}. Las cifras del borde son pulgadas, como en la base.${P.w > cw ? ' La franja rayada queda fuera del alcance de la cuchilla.' : ''}`;
+}
+function pathsSVG(paths, planned) {
+  if (!paths.length) return '';
+  const d = paths.map(p => 'M' + p.map(([x, y]) => `${f3(x)} ${f3(y)}`).join('L')).join('');
+  return `<path d="${d}" fill="none" stroke="#E6007E" stroke-width="${planned ? .6 : .75}" stroke-linejoin="round"${planned ? ' stroke-dasharray="2.2 1.4"' : ''}/>`;
+}
+function setHead(h) {
+  S.head = h;
+  const el = $('#head');
+  if (el) el.setAttribute('transform', `translate(${f3(h.x)} ${f3(h.y)})`);
+}
+function animateHead() {
+  if (!S.connected || !S.link || S.link.kind !== 'sim') { S.anim = false; return; }
+  const now = performance.now();
+  setHead(S.link.headAt(now));
+  if (S.link.active(now)) requestAnimationFrame(animateHead);
+  else { S.anim = false; setHead(S.link.headAt(performance.now() + 1)); }
+}
+
+/* ============ interfaz ============ */
+function setStatus(st) {
+  const prev = S.status;
+  S.status = st;
+  $('#pill').dataset.k = st.key;
+  $('#pill-text').textContent = st.text;
+  if (!prev || prev.key !== st.key) {
+    if (prev) log(st.key === 'silent' || st.key === 'unknown' ? 'warn' : 'info', `Estado: ${st.text} (antes: ${prev.text.toLowerCase()})`);
+    renderPlate();
+  }
+}
+function tb71Text() {
+  if (S.tb71 == null) return '—';
+  const [a = 0, b = 0] = nums(S.tb71);
+  return (a || b) ? `${nf(a / 20, 2)} mm vertical, ${nf(b / 20, 2)} mm horizontal` : 'Sin desfase guardado';
+}
+function faText() {
+  if (S.fa == null) return '—';
+  const [a = 0, b = 0] = nums(S.fa);
+  return (a || b) ? `Carro ${nf(a / 100, 2)} %, rodillo ${nf(b / 100, 2)} %` : 'Sin corrección guardada';
+}
+function regText() {
+  const r = S.lastReg;
+  if (!r) return '—';
+  return r.ok ? `Encontradas en ${secs(r.ms / 1000)}` : (r.resp == null ? `Sin respuesta en ${secs(r.ms / 1000, 0)}` : `Falló a los ${secs(r.ms / 1000)} (código ${r.resp.trim()})`);
+}
+function renderPlate() {
+  const usb = S.connected && S.link.kind === 'usb';
+  const rows = [
+    ['Conexión', S.connected ? (usb ? 'USB' : 'Simulación') : 'Sin conectar', usb ? S.link.info : ''],
+    ['Modelo', S.connected ? S.model.name : '—', S.vidpid],
+    ['Firmware', S.fw || '—'],
+    ['Estado', S.status ? S.status.text : '—'],
+    ['Herramienta', S.tool ? S.tool.text : '—', S.tool && S.tool.code != null ? 'código ' + S.tool.code : ''],
+    ['Sensor óptico', tb71Text(), S.tb71 != null ? 'calibración de fábrica (TB71)' : ''],
+    ['Carro y rodillo', faText(), S.fa != null ? 'calibración de fábrica (FA)' : ''],
+    ['Marcas', regText()],
+    ['Tráfico', `${fmtBytes(stats.tx)} enviados, ${fmtBytes(stats.rx)} recibidos`]
+  ];
+  $('#plate').innerHTML = rows.map(([k, v, small]) => `<div><dt>${k}</dt><dd>${esc(v)}${small ? `<small>${esc(small)}</small>` : ''}</dd></div>`).join('');
+}
+function updateUi() {
+  const c = S.connected, b = S.busy, reg = !!S.registered, ok = c && S.model.supported;
+  $('#btn-connect').hidden = c;
+  $('#btn-sim').hidden = c;
+  $('#btn-disconnect').hidden = !c || b;
+  $('#btn-stop').hidden = !b;
+  for (const el of $$('[data-needs="conn"]')) el.disabled = !c || b;
+  for (const el of $$('[data-needs="job"]')) { el.disabled = !ok || b || reg; el.title = c ? '' : 'Conecta primero el plotter'; }
+  $('#reg-next').hidden = !reg || S.registered.mode === 'stk';
+  $('#stk-next').hidden = !reg || S.registered.mode !== 'stk';
+  $('#stk-cut').disabled = b;
+  $('#stk-finish').disabled = b;
+  for (const el of $$('#panel-stk [data-skey], #stk-list input, #stk-list button')) el.disabled = b || reg;
+  $('#btn-targets').disabled = b;
+  $('#btn-finish').disabled = b;
+  for (const el of $$('#panel-test [data-key]')) el.disabled = b || reg || (el.dataset.key === 'depth' && SET.tool !== 'autoblade');
+  for (const el of $$('#panel-reg [data-key]')) if (!/^corr/.test(el.dataset.key)) el.disabled = b || reg;
+  for (const ch of $$('.chip')) ch.disabled = b || reg;
+  $('#sim-box').hidden = !(c && S.link.kind === 'sim');
+  const fwv = S.fw && (/V\d+(\.\d+)?/.exec(S.fw) || [])[0];
+  $('#device-line').textContent = c ? `${S.model.name}${fwv ? ', firmware ' + fwv : ''}${S.link.kind === 'sim' ? ', simulación' : ''}` : 'Sin plotter conectado';
+  if (!c) { $('#pill').dataset.k = ''; $('#pill-text').textContent = 'Desconectado'; }
+  $('#opt-mat').textContent = S.model.matLabel;
+  renderPlate();
+}
+function onSettings() {
+  for (const ch of $$('.chip')) {
+    const p = PRESETS[ch.dataset.preset];
+    ch.setAttribute('aria-pressed', String(Object.keys(p).every(k => SET[k] === p[k])));
+  }
+  $('#reg-checks').innerHTML = preflight().map(([k, t]) => `<li class="n-${k}"><svg class="icon" aria-hidden="true"><use href="#${k === 'ok' ? 'i-check' : k === 'info' ? 'i-info' : 'i-alert'}"/></svg><span>${esc(t)}</span></li>`).join('');
+  $('#toolline').textContent = `Las dianas se cortan con los ajustes de Corte de prueba: ${toolSummary()}.`;
+  $('#stk-toolline').textContent = `Se cortan con los ajustes de Corte de prueba (${toolSummary()}) y con las marcas de la pestaña Marcas de registro (${regSummary()}).`;
+  if (typeof queueStk === 'function') queueStk();
+  const cx = SET.corrX, cy = SET.corrY;
+  $('#corr-line').textContent = (cx || cy)
+    ? `Corrección activa: los cortes con marcas se moverán ${nf(Math.abs(cx), 2)} mm hacia la ${cx > 0 ? 'izquierda' : 'derecha'} y ${nf(Math.abs(cy), 2)} mm hacia ${cy > 0 ? 'arriba' : 'abajo'}.`
+    : 'Sin corrección: se corta justo donde dicen las marcas.';
+  updateUi();
+  drawMat();
+}
+function writeField(el) {
+  const k = el.dataset.key;
+  el.value = k === 'swap5153' ? (SET[k] ? 'yes' : 'no') : String(SET[k]);
+}
+function bindFields() {
+  for (const el of $$('[data-key]')) {
+    writeField(el);
+    el.addEventListener('change', () => {
+      const k = el.dataset.key;
+      let v = el.value;
+      if (k === 'swap5153') v = v === 'yes';
+      else if (k === 'thick') v = parseFloat(v);
+      else if (LIMITS[k]) {
+        const [a, b, d] = LIMITS[k];
+        let n = parseFloat(String(v).replace(',', '.'));
+        if (Number.isNaN(n)) { writeField(el); return; }
+        n = clamp(n, a, b);
+        v = d === 0 ? Math.round(n) : +n.toFixed(d);
+      }
+      SET[k] = v;
+      writeField(el);
+      saveSet();
+      onSettings();
+    });
+  }
+}
+function progress(text, frac) {
+  $('#progress').hidden = false;
+  $('#progress-text').textContent = text;
+  if (frac != null) $('#progress-bar').style.width = Math.round(clamp(frac, 0, 1) * 100) + '%';
+}
+function hideProgress() { $('#progress').hidden = true; $('#progress-bar').style.width = '0'; }
+
+/* ============ conexión ============ */
+function explainOpenError(e) {
+  const msg = (e && e.message) || String(e);
+  if (e && e.name === 'SecurityError' || /access denied/i.test(msg)) return 'Windows no deja abrir la máquina. Lo normal es que aún tenga el controlador de impresora: instálale WinUSB con Zadig (Primeros pasos, en el panel de la izquierda). También pasa si Silhouette Studio la tiene abierta.';
+  if (/claim/i.test(msg)) return 'Otro programa tiene la máquina ocupada (Silhouette Studio u otra pestaña con esta app). Ciérralo y vuelve a conectar.';
+  return 'No se pudo abrir la máquina: ' + msg;
+}
+async function connectUsb() {
+  if (!('usb' in navigator)) {
+    log('err', window.isSecureContext ? 'Este navegador no puede hablar con dispositivos USB. Usa Chrome o Edge en el ordenador.' : 'WebUSB solo funciona en páginas seguras: abre la app desde https o desde localhost.');
+    return;
+  }
+  let dev;
+  try {
+    dev = (await navigator.usb.getDevices()).find(d => d.vendorId === VENDOR) || await navigator.usb.requestDevice({ filters: [{ vendorId: VENDOR }] });
+  } catch (e) {
+    if (e.name === 'NotFoundError') {
+      log('warn', 'No se eligió ninguna máquina.');
+      log('info', 'Si la Portrait no sale en la lista, Windows aún usa su controlador de impresora: instálale WinUSB con Zadig siguiendo los Primeros pasos.');
+    } else log('err', 'No se pudo abrir el selector de USB: ' + e.message);
+    return;
+  }
+  await attach(new UsbLink(dev), dev);
+}
+async function attach(link, dev) {
+  try { await link.open(); }
+  catch (e) {
+    log('err', explainOpenError(e));
+    if (location.protocol === 'file:') log('info', 'Tienes la app abierta como archivo. Si Chrome no deja conectar así, ábrela desde localhost o desde tu hosting.');
+    try { await link.close(); } catch {}
+    return;
+  }
+  S.link = link;
+  S.plotter = new Plotter(link);
+  S.connected = true;
+  S.model = dev ? modelFor(dev.productId) : PORTRAIT3;
+  S.vidpid = dev ? `${hex4(dev.vendorId)}:${hex4(dev.productId)}` : '';
+  S.fw = S.tb71 = S.fa = S.tool = S.status = null;
+  S.toolPollOk = true; S.toolMiss = 0; S.silent = 0;
+  S.head = { x: 0, y: 0 };
+  link.onLost = () => disconnect('Se ha perdido la conexión con la máquina (cable, corriente o la ha cogido otro programa).');
+  if (link.kind === 'sim') {
+    link.onMove = () => { if (!S.anim) { S.anim = true; requestAnimationFrame(animateHead); } };
+    link.loaded = $('#sim-loaded').checked; link.fail = $('#sim-fail').checked; link.tool = +$('#sim-tool').value;
+    log('ok', 'Simulación de una Portrait 3. Todo funciona igual que con la máquina real, pero sin cortar nada.');
+  } else {
+    log('ok', `Conectado a ${S.model.name} (${S.vidpid}), ${link.info}.`);
+    $('#guide').open = false;
+  }
+  if (!S.model.supported) log('warn', `${S.model.name} aún no está probada en Flama Cut: puedes leer parámetros, pero los cortes están desactivados.`);
+  updateUi();
+  drawMat();
+  await readParams(false);
+  startPolling();
+}
+async function disconnect(reason) {
+  stopPolling();
+  const link = S.link;
+  S.abort = true;
+  S.plotter?.cancelWait();
+  Object.assign(S, { connected: false, busy: false, registered: null, link: null, plotter: null, status: null, tool: null, fw: null, tb71: null, fa: null, head: null, searching: null });
+  try { await link?.close(); } catch {}
+  log(reason ? 'err' : 'info', reason || 'Desconectado.');
+  hideProgress();
+  $('#reg-result').hidden = true;
+  updateUi();
+  drawMat();
+}
+async function readParams(extra) {
+  if (!S.connected || S.busy) return;
+  const p = S.plotter;
+  await p.exclusive(async () => {
+    setStatus(await p.status(false));
+    const fg = await p._q('FG', 10000);
+    if (fg) S.fw = fg.trim();
+    const tl = parseTool(await p._q(C_TOOL, 1500));
+    if (tl) S.tool = tl;
+    S.tb71 = await p._q('TB71', 1500);
+    S.fa = await p._q('FA', 1500);
+    if (extra) for (const c of ['TI', 'TO', 'FQ0', 'FQ2', 'U', '[']) await p._q(c, 1200);
+  }).catch(e => log('err', 'Error leyendo parámetros: ' + e.message));
+  if (S.fw && /PORTRAIT\s*3/i.test(S.fw) && S.model.name !== 'Portrait 3' && S.link?.kind === 'usb') log('warn', `El firmware dice ${S.fw}, pero el USB parecía ${S.model.name}.`);
+  updateUi();
+}
+
+/* ============ sondeo de estado ============ */
+let pollTimer = null, pollN = 0;
+const startPolling = () => { stopPolling(); pollTimer = setInterval(pollTick, 1000); };
+const stopPolling = () => { clearInterval(pollTimer); pollTimer = null; };
+async function pollTick() {
+  if (!S.connected || S.busy || S.polling) return;
+  S.polling = true;
+  try {
+    const p = S.plotter;
+    const st = await p.exclusive(() => p.status(true));
+    if (!S.connected || S.busy) return;
+    setStatus(st);
+    if (st.key === 'silent') { if (++S.silent === 3) log('warn', 'La máquina ha dejado de contestar. Revisa el cable y que siga encendida.'); }
+    else S.silent = 0;
+    if (++pollN % 5 === 0 && !S.registered && S.toolPollOk && st.key !== 'moving') {
+      const tl = parseTool(await p.exclusive(() => p._q(C_TOOL, 1200, true)));
+      if (!tl) {
+        if (++S.toolMiss >= 2) { S.toolPollOk = false; log('info', 'La máquina no informa de la herramienta; dejo de preguntarlo.'); }
+      } else if (!S.tool || S.tool.code !== tl.code) { S.tool = tl; log('info', 'Herramienta detectada: ' + tl.text); renderPlate(); }
+    }
+  } catch (e) {
+    if (S.connected) log('warn', 'Fallo al consultar el estado: ' + e.message);
+  } finally { S.polling = false; }
+}
+
+/* ============ trabajos ============ */
+async function runJob(label, fn) {
+  if (!S.connected) { log('warn', 'Conecta primero el plotter, o pulsa «Probar sin máquina».'); return false; }
+  if (!S.model.supported) { log('err', `Los cortes con ${S.model.name} aún no están probados en Flama Cut.`); return false; }
+  if (S.busy) return false;
+  S.busy = true; S.abort = false;
+  updateUi();
+  progress(label, 0);
+  const tick = setInterval(() => {
+    if (S.searching) { const sec = (performance.now() - S.searching.t0) / 1000; progress(`Buscando marcas: ${nf(sec, 0)} s, como mucho ${S.searching.max} s`, sec / S.searching.max); }
+  }, 250);
+  let ok = false;
+  try { await S.plotter.exclusive(() => fn(S.plotter)); ok = true; }
+  catch (e) {
+    if (e instanceof UserStop) log('warn', 'Trabajo parado. La máquina puede acabar lo que ya tenía en memoria.');
+    else if (e instanceof UserError) log('err', e.message);
+    else log('err', 'Error de comunicación: ' + ((e && e.message) || e));
+  } finally {
+    clearInterval(tick);
+    S.busy = false; S.searching = null;
+    hideProgress();
+    updateUi();
+    drawMat();
+  }
+  return ok;
+}
+async function testCut(air) {
+  const base = shapePaths(), area = matCfg();
+  if (!inside(base, area.w, Math.min(area.h, 1000))) {
+    log('err', `La figura se sale del área de corte (${nf(area.w)} × ${nf(Math.min(area.h, 1000))} mm). Muévela o hazla más pequeña.`);
+    return;
+  }
+  const t = toolParams();
+  const paths = air ? base : repeatPasses(t.kind === 'pen' ? base : withOvercut(base), t.passes);
+  const done = await runJob(air ? 'Trazando en el aire' : 'Cortando', async p => {
+    await p.prepare();
+    await p.mat(area);
+    if (!air) await p.toolSetup(t);
+    await p.sendPaths(air ? moveCmds(paths) : pathCmds(paths), air ? 'Trazando' : 'Cortando');
+    await p.end();
+    S.head = { x: 0, y: 0 };
+  });
+  if (!done) return;
+  if (air) { log('ok', 'Recorrido terminado sin cortar.'); return; }
+  S.cutDone.test = S.cutDone.test.concat(base);
+  drawMat();
+  log('ok', 'Corte terminado. Descarga la base con el botón de la máquina y mira el resultado.');
+  if (t.kind === 'pen') log('info', 'Con el lápiz: si la línea sale débil, sube la fuerza; si rasga el papel, bájala.');
+  else if (t.passes === 1 && t.force <= 20) log('info', 'Corte parcial: la pegatina tiene que despegarse sin que el papel de detrás quede cortado. Si se marca el de detrás, baja la profundidad o la fuerza; si no se despega, súbelas poco a poco.');
+  else log('info', 'Corte completo: tiene que atravesar pegatina y cartulina sin rajar la base. Si no atraviesa, añade una pasada o sube la profundidad; si raja la base, bájala.');
+}
+async function regSearch() {
+  const bad = preflight().filter(x => x[0] === 'err');
+  if (bad.length) { log('err', 'Corrige la geometría de las marcas antes de buscar: ' + bad[0][1]); return; }
+  const g = regGeom(), t = toolParams();
+  let res = null;
+  $('#reg-result').hidden = true;
+  S.cutDone.reg = [];
+  await runJob('Buscando marcas', async p => {
+    await p.prepare();
+    await p.mat(matCfg());
+    await p.toolSetup(t);
+    log('info', 'Buscando marcas. Mira el cabezal: primero va al cuadrado, luego a la esquina de la derecha y después a la de abajo.');
+    res = await p.regSearch(g, SET);
+  });
+  if (!res) return;
+  S.lastReg = { ok: res.ok, ms: res.ms, resp: res.resp };
+  const box = $('#reg-result');
+  box.hidden = false;
+  if (res.ok) {
+    S.registered = { g, t };
+    box.className = 'result ok';
+    box.innerHTML = `<h3><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Marcas encontradas en ${secs(res.ms / 1000)}</h3><ul><li>Ya puedes cortar las cinco dianas. Si caen bien en las cinco, la escala y el giro también están bien.</li><li>Si no quieres cortar, pulsa «Terminar sin cortar» para que el cabezal vuelva al origen.</li></ul>`;
+    log('ok', `Marcas encontradas en ${secs(res.ms / 1000)}.`);
+  } else {
+    const d = diagnoseFail(res);
+    box.className = 'result fail';
+    box.innerHTML = `<h3><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>${esc(d.title)}</h3><ul>${d.list.map(([b, x]) => `<li><b>${esc(b)}.</b> ${esc(x)}</li>`).join('')}</ul>`;
+    log('err', d.title + '.');
+    for (const [b, x] of d.list) log('info', `${b}: ${x}`);
+  }
+  updateUi();
+  drawMat();
+}
+async function cutTargets() {
+  const R = S.registered;
+  if (!R) return;
+  const corr = { x: SET.corrX, y: SET.corrY };
+  const base = targetPaths(R.g);
+  const paths = repeatPasses(R.t.kind === 'pen' ? base : withOvercut(base), R.t.passes);
+  const off = { x: -R.g.ox - corr.x, y: -R.g.oy - corr.y };
+  const done = await runJob('Cortando dianas', async p => {
+    await p.sendPaths(pathCmds(paths, off), 'Cortando dianas');
+    await p.end();
+    S.head = { x: 0, y: 0 };
+  });
+  S.registered = null;
+  if (done) {
+    S.cutDone.reg = base.map(pp => pp.map(([x, y]) => [x - corr.x, y - corr.y]));
+    const box = $('#reg-result');
+    box.hidden = false;
+    box.className = 'result ok';
+    box.innerHTML = `<h3><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Dianas cortadas</h3><ul><li>Míralas con buena luz: el corte debería caer justo sobre el cuadrado negro fino de cada una. Cada anillo gris está a medio milímetro del anterior.</li><li>Si las cinco se desvían igual, apunta cuánto en Corrección fina.</li><li>Si cada una se desvía distinto, el fallo es de escala o de giro: mide la barra de la hoja.</li></ul>`;
+    log('ok', 'Dianas cortadas. Míralas con buena luz: el corte debería caer justo sobre el cuadrado negro fino de cada una.');
+    log('info', 'Si cae desplazado igual en las cinco, apunta cuánto en Corrección fina. Si cada una se desvía distinto, el problema es de escala o de giro: revisa la barra de la hoja.');
+  }
+  updateUi();
+  drawMat();
+}
+async function finishReg() {
+  await runJob('Terminando', async p => { await p.end(); S.head = { x: 0, y: 0 }; });
+  S.registered = null;
+  log('info', 'Búsqueda cerrada sin cortar.');
+  updateUi();
+  drawMat();
+}
+
+/* ============ comandos manuales ============ */
+const BLOCKED = [
+  [/^FB/i, 'FB cambia de forma permanente la calibración de carro y rodillo.'],
+  [/^TB72/i, 'TB72 cambia de forma permanente la calibración del sensor.'],
+  [/^S\d/, 'parece una línea de firmware.']
+];
+const history = [];
+let histPos = 0;
+async function sendManual(text) {
+  const c = text.trim().replace(/<ESC>/gi, ESC).replace(/<ETX>$/i, '').replace(/<ETX>/gi, ETX).replace(/\\x([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  if (!c) return;
+  for (const [re, why] of BLOCKED) if (re.test(c)) { log('err', 'No lo mando: ' + why); return; }
+  if (!S.connected) { log('warn', 'Conecta primero el plotter.'); return; }
+  if (S.busy) { log('warn', 'Espera a que termine el trabajo en curso.'); return; }
+  await S.plotter.exclusive(() => S.plotter._q(c, 2000)).catch(e => log('err', 'Error: ' + e.message));
+}
+
+/* ============ pegatinas de HandyDraw (nube compartida) ============ */
+const FBV = '10.12.2', CKEY = 'flama.cloud', SKEY = 'flamacut.sheet';
+const UFMTS = { '3:4': [600, 800], '1:1': [700, 700], '4:3': [800, 600], '9:16': [540, 960] };
+const PXMM = 300 / 25.4;
+const parseCfg = t => { const o = {}; for (const m of String(t).matchAll(/(apiKey|authDomain|projectId|storageBucket|messagingSenderId|appId)["']?\s*:\s*["']([^"']+)["']/g)) o[m[1]] = m[2]; return o.apiKey && o.projectId ? o : null; };
+const loadJs = u => new Promise((res, rej) => { const el = document.createElement('script'); el.src = u; el.onload = res; el.onerror = () => rej(new Error('no se pudo cargar Firebase (¿sin internet?)')); document.head.append(el); });
+const cloudCfg = () => { try { return JSON.parse(localStorage.getItem(CKEY) || 'null'); } catch { return null; } };
+const CL = { fb: null, user: null, ready: null, unsub: null };
+const STK = { docs: [], loaded: false, prep: new Map(), rend: new Map(), placed: [], over: 0, missing: 0, total: 0, tok: 0 };
+let SHEET = (() => { const d = { items: {}, border: 3, join: 5, gap: 3 }; try { return { ...d, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch { return d; } })();
+const saveSheet = () => { try { localStorage.setItem(SKEY, JSON.stringify(SHEET)); } catch {} };
+
+function cloud() {
+  if (CL.ready) return CL.ready;
+  const cfg = cloudCfg();
+  if (!cfg) return Promise.resolve(null);
+  CL.ready = (async () => {
+    for (const m of ['app', 'auth', 'firestore']) await loadJs(`https://www.gstatic.com/firebasejs/${FBV}/firebase-${m}-compat.js`);
+    if (!firebase.apps.length) firebase.initializeApp(cfg);
+    CL.fb = { auth: firebase.auth(), db: firebase.firestore() };
+    await new Promise(r => CL.fb.auth.onAuthStateChanged(u => { CL.user = u; cloudUI(); u ? subscribe() : unsubscribe(); r(); }));
+    return CL.fb;
+  })().catch(e => { CL.ready = null; log('err', 'Nube: ' + e.message); throw e; });
+  return CL.ready;
+}
+function subscribe() {
+  if (CL.unsub) return;
+  log('info', 'Conectado a la nube: escuchando las pegatinas de HandyDraw.');
+  CL.unsub = CL.fb.db.collection('stickers').onSnapshot(snap => {
+    const before = new Map(STK.docs.map(d => [d.id, d.updatedAt]));
+    STK.docs = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    if (STK.loaded) for (const d of STK.docs) if (before.has(d.id) && before.get(d.id) !== d.updatedAt && SHEET.items[d.id]?.qty) log('info', `«${d.name || 'Sin nombre'}» ha cambiado en HandyDraw; la hoja ya usa la versión nueva.`);
+    STK.loaded = true;
+    queueStk();
+  }, err => { log('err', 'La nube no deja leer las pegatinas: ' + err.message + '. Revisa las reglas de Firestore.'); });
+}
+function unsubscribe() { CL.unsub?.(); CL.unsub = null; STK.docs = []; STK.loaded = false; queueStk(); }
+function cloudUI() {
+  const box = $('#cloud-ui'), cfg = cloudCfg();
+  if (CL.user) {
+    box.innerHTML = `<p class="hint">Conectado como <b>${esc(CL.user.email || '')}</b> al proyecto <b>${esc(cfg?.projectId || '')}</b>.</p><div class="go"><button class="btn small" id="c-out" type="button">Salir</button><button class="btn small" id="c-reset" type="button">Cambiar proyecto</button></div>`;
+    $('#cloud-box').open = false;
+  } else {
+    box.innerHTML = `<div class="cloud-form">${cfg ? `<p class="hint" style="margin:0">Proyecto <b>${esc(cfg.projectId)}</b>. <button class="btn small" id="c-reset" type="button">Cambiar</button></p>` : '<textarea id="c-cfg" spellcheck="false" placeholder="Pega aquí la configuración web de Firebase (firebaseConfig), la misma que en HandyDraw"></textarea>'}
+      <input id="c-mail" type="email" autocomplete="username" placeholder="Email"><input id="c-pass" type="password" autocomplete="current-password" placeholder="Contraseña">
+      <div class="go" style="margin-top:0"><button class="btn primary" id="c-in" type="button">Entrar</button></div></div>`;
+    $('#cloud-box').open = true;
+  }
+}
+$('#cloud-ui').addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.id === 'c-out') { try { await (await cloud())?.auth.signOut(); } catch {} return; }
+  if (t.id === 'c-reset') { try { await (await cloud())?.auth.signOut(); } catch {} localStorage.removeItem(CKEY); location.reload(); return; }
+  if (t.id === 'c-in') {
+    if ($('#c-cfg')) { const cfg = parseCfg($('#c-cfg').value); if (!cfg) { log('err', 'No encuentro apiKey y projectId en lo que has pegado.'); return; } localStorage.setItem(CKEY, JSON.stringify(cfg)); }
+    t.disabled = true;
+    try { const c = await cloud(); await c.auth.signInWithEmailAndPassword($('#c-mail').value.trim(), $('#c-pass').value); log('ok', 'Sesión iniciada en la nube.'); }
+    catch (err) { log('err', /password|credential|user/i.test(err.code || err.message) ? 'Email o contraseña incorrectos.' : 'No se pudo entrar: ' + (err.code || err.message)); }
+    t.disabled = false;
+  }
+});
+
+// --- dibujo de HandyDraw en reposo (sin temblor)
+function ugoStrokes(c, strokes) {
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  for (const s of strokes) {
+    const p = s.p, n = p.length / 2;
+    c.strokeStyle = s.c; c.fillStyle = s.c; c.lineWidth = s.w;
+    if (n === 1) { c.beginPath(); c.arc(p[0], p[1], s.w / 2, 0, 7); c.fill(); continue; }
+    c.beginPath(); c.moveTo(p[0], p[1]);
+    if (s.k === 'l') { for (let i = 1; i < n; i++) c.lineTo(p[i * 2], p[i * 2 + 1]); if (s.z) c.closePath(); c.stroke(); continue; }
+    for (let i = 1; i < n - 1; i++) { const x = p[i * 2], y = p[i * 2 + 1]; c.quadraticCurveTo(x, y, (x + p[i * 2 + 2]) / 2, (y + p[i * 2 + 3]) / 2); }
+    c.lineTo(p[n * 2 - 2], p[n * 2 - 1]); c.stroke();
+  }
+}
+async function prepDoc(d) {
+  const hit = STK.prep.get(d.id);
+  if (hit && hit.upd === d.updatedAt) return hit;
+  const strokes = (d.strokes || []).map(s => ({ c: /^#[0-9a-f]{6}$/i.test(s.c) ? s.c : '#111111', w: +s.w || 1, k: s.k === 'l' ? 'l' : undefined, z: !!s.z, p: String(s.p).split(',').map(Number).filter(Number.isFinite) })).filter(s => s.p.length >= 2);
+  let img = null;
+  if (typeof d.paint === 'string' && d.paint.startsWith('data:image/')) { img = new Image(); img.src = d.paint; try { await img.decode(); } catch { img = null; } }
+  const fmt = UFMTS[d.fmt] ? d.fmt : '3:4', [W, H] = UFMTS[fmt];
+  let a = 1e9, b = 1e9, c = -1e9, e = -1e9;
+  for (const s of strokes) for (let i = 0; i < s.p.length; i += 2) { const r = s.w / 2 + 1; a = Math.min(a, s.p[i] - r); b = Math.min(b, s.p[i + 1] - r); c = Math.max(c, s.p[i] + r); e = Math.max(e, s.p[i + 1] + r); }
+  if (img) {
+    const k = 1, t = document.createElement('canvas'); t.width = Math.ceil(W / k); t.height = Math.ceil(H / k);
+    const x = t.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, t.width, t.height);
+    const dd = x.getImageData(0, 0, t.width, t.height).data;
+    for (let y = 0; y < t.height; y++) for (let q = 0; q < t.width; q++) if (dd[(y * t.width + q) * 4 + 3] > 8) { a = Math.min(a, q * k); b = Math.min(b, y * k); c = Math.max(c, q * k + k); e = Math.max(e, y * k + k); }
+  }
+  a = Math.max(0, a); b = Math.max(0, b); c = Math.min(W, c); e = Math.min(H, e);
+  const out = { upd: d.updatedAt, strokes, img, fmt, box: c > a && e > b ? [a, b, c, e] : null };
+  STK.prep.set(d.id, out);
+  return out;
+}
+function dt(D, W, H) {
+  const S2 = Math.SQRT2;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; let v = D[i]; if (!v) continue;
+    if (x > 0) v = Math.min(v, D[i - 1] + 1); if (y > 0) { v = Math.min(v, D[i - W] + 1); if (x > 0) v = Math.min(v, D[i - W - 1] + S2); if (x < W - 1) v = Math.min(v, D[i - W + 1] + S2); } D[i] = v; }
+  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const i = y * W + x; let v = D[i]; if (!v) continue;
+    if (x < W - 1) v = Math.min(v, D[i + 1] + 1); if (y < H - 1) { v = Math.min(v, D[i + W] + 1); if (x < W - 1) v = Math.min(v, D[i + W + 1] + S2); if (x > 0) v = Math.min(v, D[i + W - 1] + S2); } D[i] = v; }
+}
+// contorno exterior (Moore) de cada pieza de la máscara, en píxeles
+function traceOuter(mask, W, H) {
+  const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
+  const dirOf = (dx, dy) => { for (let k = 0; k < 8; k++) if (DX[k] === dx && DY[k] === dy) return k; return 4; };
+  const seen = new Uint8Array(W * H), out = [];
+  for (let i = W; i < W * H; i++) {
+    if (!mask[i] || seen[i] || mask[i - 1]) continue;
+    const sx = i % W, sy = (i / W) | 0, pts = [];
+    let cx = sx, cy = sy, bd = 4, first = -1, guard = 0;
+    while (guard++ < W * H * 2) {
+      let f = -1;
+      for (let k = 1; k <= 8; k++) { const d = (bd + k) % 8, nx = cx + DX[d], ny = cy + DY[d]; if (nx >= 0 && ny >= 0 && nx < W && ny < H && mask[ny * W + nx]) { f = d; break; } }
+      if (f < 0) break;
+      if (cx === sx && cy === sy) { if (first < 0) first = f; else if (f === first) break; }
+      pts.push([cx, cy]);
+      const pd = (f + 7) % 8;
+      bd = dirOf(DX[pd] - DX[f], DY[pd] - DY[f]);
+      cx += DX[f]; cy += DY[f];
+    }
+    const q = [i]; seen[i] = 1;
+    while (q.length) { const j = q.pop(), x = j % W; for (const n of [j - 1, j + 1, j - W, j + W, j - W - 1, j - W + 1, j + W - 1, j + W + 1]) { if (n < 0 || n >= W * H || seen[n] || !mask[n]) continue; const nx = n % W; if (Math.abs(nx - x) > 1) continue; seen[n] = 1; q.push(n); } }
+    if (pts.length >= 8) out.push(pts);
+  }
+  return out;
+}
+function rdp(pts, eps) {
+  if (pts.length < 3) return pts.slice();
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+  const st = [[0, pts.length - 1]];
+  while (st.length) {
+    const [a, b] = st.pop(), [ax, ay] = pts[a], [bx, by] = pts[b], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1;
+    let md = 0, mi = -1;
+    for (let i = a + 1; i < b; i++) { const d = Math.abs((pts[i][0] - ax) * dy - (pts[i][1] - ay) * dx) / l; if (d > md) { md = d; mi = i; } }
+    if (md > eps) { keep[mi] = 1; st.push([a, mi], [mi, b]); }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+// pegatina: el dibujo en reposo + borde blanco que sigue la silueta (con cierre para unir piezas) + su contorno de corte en mm
+function renderStk(d, P, wmm) {
+  const key = `${d.id}|${P.upd}|${wmm}|${SHEET.border}|${SHEET.join}`;
+  const hit = STK.rend.get(key); if (hit) return hit;
+  const bb = P.box, [LW, LH] = UFMTS[P.fmt], cw = bb[2] - bb[0], ch = bb[3] - bb[1], s = wmm * PXMM / cw, bp = SHEET.border * PXMM, jp = SHEET.join * PXMM, pad = Math.ceil(bp + jp) + 4;
+  const W = Math.ceil(cw * s) + pad * 2, H = Math.ceil(ch * s) + pad * 2;
+  const art = document.createElement('canvas'); art.width = W; art.height = H;
+  const ax = art.getContext('2d', { willReadFrequently: true });
+  ax.setTransform(s, 0, 0, s, pad - bb[0] * s, pad - bb[1] * s);
+  if (P.img) ax.drawImage(P.img, 0, 0, LW, LH);
+  ugoStrokes(ax, P.strokes);
+  const ad = ax.getImageData(0, 0, W, H).data, N = W * H, D = new Float32Array(N), INF = 1e9;
+  for (let i = 0; i < N; i++) D[i] = ad[i * 4 + 3] > 40 ? 0 : INF;
+  dt(D, W, H);
+  const E = new Float32Array(N); for (let i = 0; i < N; i++) E[i] = D[i] <= bp + jp ? INF : 0; if (jp > 0) dt(E, W, H);
+  const outC = document.createElement('canvas'); outC.width = W; outC.height = H;
+  const ox = outC.getContext('2d'), im = ox.createImageData(W, H), od = im.data, mask = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const al = Math.max(Math.min(1, bp - D[i] + .5), jp > 0 ? Math.min(1, E[i] - jp + .5) : 0, 0);
+    if (al > 0) { od[i * 4] = od[i * 4 + 1] = od[i * 4 + 2] = 255; od[i * 4 + 3] = Math.round(al * 255); }
+    if (al >= .5) mask[i] = 1;
+  }
+  ox.putImageData(im, 0, 0); ox.drawImage(art, 0, 0);
+  // recorta el margen transparente: la pegatina ocupa solo lo que se corta
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (od[(y * W + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(W - 1, x1 + 1); y1 = Math.min(H - 1, y1 + 1);
+  const cw2 = x1 - x0 + 1, ch2 = y1 - y0 + 1, crop = document.createElement('canvas'); crop.width = cw2; crop.height = ch2;
+  crop.getContext('2d').drawImage(outC, x0, y0, cw2, ch2, 0, 0, cw2, ch2);
+  const contour = traceOuter(mask, W, H).map(poly => { const mm = rdp(poly.map(([x, y]) => [(x - x0 + .5) / PXMM, (y - y0 + .5) / PXMM]), .07); mm.push(mm[0]); return mm; });
+  const pv = document.createElement('canvas'), k = 100 / 300; pv.width = Math.max(1, Math.round(cw2 * k)); pv.height = Math.max(1, Math.round(ch2 * k));
+  pv.getContext('2d').drawImage(crop, 0, 0, pv.width, pv.height);
+  const r = { w: cw2 / PXMM, h: ch2 / PXMM, print: crop.toDataURL('image/png'), prev: pv.toDataURL('image/png'), contour };
+  STK.rend.set(key, r);
+  if (STK.rend.size > 80) STK.rend.delete(STK.rend.keys().next().value);
+  return r;
+}
+function stkArea() { const g = regGeom(); return { x: g.ox + 1, y: g.oy + 25, w: g.W - 2, h: g.L - 50 }; }
+async function refreshStk() {
+  const tok = ++STK.tok, list = [];
+  STK.missing = Object.entries(SHEET.items).filter(([id, v]) => v.qty && STK.loaded && !STK.docs.some(d => d.id === id)).length;
+  for (const d of STK.docs) {
+    const it = SHEET.items[d.id]; if (!it || !it.qty) continue;
+    const P = await prepDoc(d); if (tok !== STK.tok) return;
+    if (!P.box) continue;
+    const r = renderStk(d, P, it.w);
+    for (let i = 0; i < it.qty; i++) list.push({ d, r });
+    await sleep(0); if (tok !== STK.tok) return;
+  }
+  // colocación en filas dentro de la zona segura entre marcas
+  const A = stkArea(), gap = SHEET.gap, placed = [];
+  let x = 0, y = 0, rowH = 0, over = 0;
+  for (const it of list.sort((a, b) => b.r.h - a.r.h)) {
+    const { w, h } = it.r;
+    if (w > A.w || h > A.h) { over++; continue; }
+    if (x > 0 && x + w > A.w) { x = 0; y += rowH + gap; rowH = 0; }
+    if (y + h > A.h) { over++; continue; }
+    placed.push({ ...it, x: A.x + x, y: A.y + y }); x += w + gap; rowH = Math.max(rowH, h);
+  }
+  STK.placed = placed; STK.over = over; STK.total = list.length;
+  renderStkList(); stkNotes(); drawMat();
+}
+let stkT = 0;
+function queueStk() { clearTimeout(stkT); stkT = setTimeout(() => refreshStk().catch(e => log('err', 'Error preparando las pegatinas: ' + e.message)), 120); }
+function renderStkList() {
+  const el = $('#stk-list');
+  if (!CL.user) { el.innerHTML = '<p class="hint">Entra en la nube para ver las pegatinas que mandas desde HandyDraw.</p>'; return; }
+  if (!STK.docs.length) { el.innerHTML = '<p class="hint">Aún no hay pegatinas. En HandyDraw, abre la galería y pulsa «Pegatina» en un dibujo.</p>'; return; }
+  const focus = document.activeElement?.dataset?.w;
+  el.innerHTML = STK.docs.map(d => {
+    const it = SHEET.items[d.id] || { qty: 0, w: 50 }, th = typeof d.thumb === 'string' && d.thumb.startsWith('data:image/') ? d.thumb : '';
+    const when = d.updatedAt ? new Date(d.updatedAt).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    return `<div class="stk-row"><img src="${esc(th)}" alt=""><div><div class="nm">${esc(d.name || 'Sin nombre')}</div><small>Cambiada ${esc(when)}</small></div>
+      <label><span class="sr">Ancho en mm de ${esc(d.name || '')}</span><input type="number" min="10" max="190" step="1" value="${it.w}" data-w="${esc(d.id)}" title="Ancho en mm"></label>
+      <span class="qty"><button type="button" data-q="${esc(d.id)}" data-d="-1" aria-label="Menos">−</button><b>${it.qty}</b><button type="button" data-q="${esc(d.id)}" data-d="1" aria-label="Más">+</button></span></div>`;
+  }).join('');
+  if (focus) el.querySelector(`[data-w="${CSS.escape(focus)}"]`)?.focus();
+  updateUi();
+}
+function stkNotes() {
+  const n = STK.placed.length, out = [];
+  if (n) out.push(['ok', `${n} ${n === 1 ? 'pegatina' : 'pegatinas'} en la hoja. El ancho que eliges es el del dibujo; el borde blanco va aparte.`]);
+  else if (CL.user) out.push(['info', 'Elige cuántas quieres de cada pegatina con + y −.']);
+  if (STK.over) out.push(['warn', `${STK.over} no ${STK.over === 1 ? 'cabe' : 'caben'} en la hoja: baja el ancho o la cantidad.`]);
+  if (STK.missing) out.push(['warn', `${STK.missing} ${STK.missing === 1 ? 'pegatina de la hoja ya no está' : 'pegatinas de la hoja ya no están'} en HandyDraw (se quitó la marca de pegatina).`]);
+  $('#stk-notes').innerHTML = out.map(([k, t]) => `<li class="n-${k}"><svg class="icon" aria-hidden="true"><use href="#${k === 'ok' ? 'i-check' : k === 'info' ? 'i-info' : 'i-alert'}"/></svg><span>${esc(t)}</span></li>`).join('');
+}
+$('#stk-list').addEventListener('click', e => {
+  const b = e.target.closest('[data-q]'); if (!b) return;
+  const id = b.dataset.q, it = SHEET.items[id] || (SHEET.items[id] = { qty: 0, w: 50 });
+  it.qty = clamp(it.qty + +b.dataset.d, 0, 99); saveSheet(); queueStk();
+});
+$('#stk-list').addEventListener('change', e => {
+  const inp = e.target.closest('[data-w]'); if (!inp) return;
+  const id = inp.dataset.w, it = SHEET.items[id] || (SHEET.items[id] = { qty: 0, w: 50 });
+  const v = parseFloat(String(inp.value).replace(',', '.')); if (Number.isFinite(v)) it.w = clamp(Math.round(v), 10, 190);
+  inp.value = it.w; saveSheet(); queueStk();
+});
+for (const el of $$('#panel-stk [data-skey]')) {
+  const k = el.dataset.skey; el.value = SHEET[k];
+  el.addEventListener('change', () => { const v = parseFloat(String(el.value).replace(',', '.')); if (Number.isFinite(v)) SHEET[k] = clamp(v, +el.min, +el.max); el.value = SHEET[k]; saveSheet(); queueStk(); });
+}
+function stkMatSVG() {
+  const g = S.registered ? S.registered.g : regGeom(), A = stkArea();
+  let s = markRects(g).map(r => `<rect x="${f3(r[0])}" y="${f3(r[1])}" width="${f3(r[2])}" height="${f3(r[3])}" fill="#000"/>`).join('');
+  s += `<rect x="${f3(A.x)}" y="${f3(A.y)}" width="${f3(A.w)}" height="${f3(A.h)}" fill="none" stroke="#9AA59F" stroke-width=".3" stroke-dasharray="1.5 1.5"/>`;
+  for (const p of STK.placed) s += `<image href="${p.r.prev}" x="${f3(p.x)}" y="${f3(p.y)}" width="${f3(p.r.w)}" height="${f3(p.r.h)}" preserveAspectRatio="none"/>`;
+  if (!S.cutDone.stk.length) s += pathsSVG(stkPaths(), true);
+  return s;
+}
+const stkPaths = () => STK.placed.flatMap(p => p.r.contour.map(poly => poly.map(([x, y]) => [p.x + x, p.y + y])));
+function stkSheetSVG() {
+  const P = PAPERS[SET.paper], g = regGeom();
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${P.w}mm" height="${P.h}mm" viewBox="0 0 ${P.w} ${P.h}"><rect width="${P.w}" height="${P.h}" fill="#fff"/>`;
+  s += markRects(g).map(r => `<rect x="${f3(r[0])}" y="${f3(r[1])}" width="${f3(r[2])}" height="${f3(r[3])}" fill="#000"/>`).join('');
+  for (const p of STK.placed) s += `<image href="${p.r.print}" x="${f3(p.x)}" y="${f3(p.y)}" width="${f3(p.r.w)}" height="${f3(p.r.h)}" preserveAspectRatio="none"/>`;
+  return s + '</svg>';
+}
+$('#stk-print').addEventListener('click', () => {
+  if (!STK.placed.length) { log('warn', 'No hay pegatinas en la hoja.'); return; }
+  const P = PAPERS[SET.paper];
+  $('#print-sheet').innerHTML = stkSheetSVG();
+  $('#page-style').textContent = `@page{size:${P.w}mm ${P.h}mm;margin:0}`;
+  log('info', 'Al imprimir: escala 100 % o «tamaño real», márgenes «Ninguno», calidad alta. Las marcas tienen que salir negras.');
+  window.print();
+});
+async function stkSearch() {
+  if (!STK.placed.length) { log('warn', 'No hay pegatinas en la hoja.'); return; }
+  const bad = preflight().filter(x => x[0] === 'err');
+  if (bad.length) { log('err', 'Corrige la geometría de las marcas antes de buscar: ' + bad[0][1]); return; }
+  const g = regGeom(), t = toolParams();
+  let res = null;
+  $('#stk-result').hidden = true;
+  S.cutDone.stk = [];
+  await runJob('Buscando marcas', async p => {
+    await p.prepare(); await p.mat(matCfg()); await p.toolSetup(t);
+    log('info', 'Buscando marcas en la hoja de pegatinas.');
+    res = await p.regSearch(g, SET);
+  });
+  if (!res) return;
+  S.lastReg = { ok: res.ok, ms: res.ms, resp: res.resp };
+  const box = $('#stk-result'); box.hidden = false;
+  if (res.ok) {
+    S.registered = { g, t, mode: 'stk', paths: stkPaths() };
+    box.className = 'result ok';
+    box.innerHTML = `<h3><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Marcas encontradas en ${secs(res.ms / 1000)}</h3><ul><li>Ya puedes cortar las ${STK.placed.length} pegatinas.</li></ul>`;
+    log('ok', `Marcas encontradas en ${secs(res.ms / 1000)}.`);
+  } else {
+    const d = diagnoseFail(res);
+    box.className = 'result fail';
+    box.innerHTML = `<h3><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>${esc(d.title)}</h3><ul>${d.list.map(([b, x]) => `<li><b>${esc(b)}.</b> ${esc(x)}</li>`).join('')}</ul>`;
+    log('err', d.title + '.');
+  }
+  updateUi(); drawMat();
+}
+async function stkCut() {
+  const R = S.registered; if (!R || R.mode !== 'stk') return;
+  const corr = { x: SET.corrX, y: SET.corrY }, base = R.paths;
+  const paths = repeatPasses(R.t.kind === 'pen' ? base : withOvercut(base), R.t.passes);
+  const off = { x: -R.g.ox - corr.x, y: -R.g.oy - corr.y };
+  const done = await runJob('Cortando pegatinas', async p => {
+    await p.sendPaths(pathCmds(paths, off), 'Cortando pegatinas');
+    await p.end();
+    S.head = { x: 0, y: 0 };
+  });
+  S.registered = null;
+  if (done) {
+    S.cutDone.stk = base.map(pp => pp.map(([x, y]) => [x - corr.x, y - corr.y]));
+    const box = $('#stk-result'); box.hidden = false; box.className = 'result ok';
+    box.innerHTML = `<h3><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Pegatinas cortadas</h3><ul><li>Si el corte cae desplazado igual en todas, ajusta la Corrección fina en Marcas de registro.</li><li>Si con corte parcial se marca el papel de detrás, baja profundidad o fuerza en Corte de prueba.</li></ul>`;
+    log('ok', 'Pegatinas cortadas. Descarga la base con el botón de la máquina.');
+  }
+  updateUi(); drawMat();
+}
+$('#stk-search').addEventListener('click', stkSearch);
+$('#stk-cut').addEventListener('click', stkCut);
+$('#stk-finish').addEventListener('click', finishReg);
+
+/* ============ eventos ============ */
+function selectTab(name) {
+  activeTab = name;
+  for (const [id, n] of [['tab-test', 'test'], ['tab-reg', 'reg'], ['tab-stk', 'stk']]) {
+    const el = $('#' + id), on = n === name;
+    el.setAttribute('aria-selected', String(on));
+    el.tabIndex = on ? 0 : -1;
+    $('#panel-' + n).hidden = !on;
+  }
+  drawMat();
+}
+$('#tab-test').addEventListener('click', () => selectTab('test'));
+$('#tab-reg').addEventListener('click', () => selectTab('reg'));
+$('#tab-stk').addEventListener('click', () => selectTab('stk'));
+$('.tabs').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const order = ['test', 'reg', 'stk'], i = order.indexOf(activeTab);
+  const next = order[(i + (e.key === 'ArrowRight' ? 1 : 2)) % 3];
+  selectTab(next);
+  $('#tab-' + next).focus();
+});
+for (const ch of $$('.chip')) ch.addEventListener('click', () => {
+  Object.assign(SET, PRESETS[ch.dataset.preset]);
+  $$('[data-key]').forEach(writeField);
+  saveSet();
+  onSettings();
+});
+$('#btn-connect').addEventListener('click', connectUsb);
+$('#btn-sim').addEventListener('click', () => attach(new SimLink(), null));
+$('#btn-disconnect').addEventListener('click', () => disconnect());
+$('#btn-stop').addEventListener('click', async () => {
+  if (!S.busy || !S.plotter) return;
+  S.abort = true;
+  S.plotter.cancelWait();
+  log('warn', 'Parando: no mando nada más y pido a la máquina que se reinicie.');
+  const p = S.plotter;
+  await p.exclusive(() => p._c([C_INIT])).catch(() => {});
+  log('info', 'Si el cabezal sigue moviéndose y tiene que parar ya, apágala con el botón de encendido.');
+});
+$('#btn-read').addEventListener('click', () => readParams(true));
+$('#btn-home').addEventListener('click', () => runJob('Volviendo al origen', async p => { await p.end(true); S.head = { x: 0, y: 0 }; }));
+$('#btn-reset').addEventListener('click', async () => {
+  if (!S.connected || S.busy) return;
+  await S.plotter.exclusive(() => S.plotter._c([C_INIT])).catch(e => log('err', e.message));
+  S.registered = null;
+  log('info', 'Orden de reinicio enviada.');
+  updateUi();
+});
+$('#btn-air').addEventListener('click', () => testCut(true));
+$('#btn-cut').addEventListener('click', () => testCut(false));
+$('#btn-search').addEventListener('click', regSearch);
+$('#btn-targets').addEventListener('click', cutTargets);
+$('#btn-finish').addEventListener('click', finishReg);
+$('#btn-print').addEventListener('click', () => {
+  const P = PAPERS[SET.paper];
+  $('#print-sheet').innerHTML = sheetSVG();
+  $('#page-style').textContent = `@page{size:${P.w}mm ${P.h}mm;margin:0}`;
+  log('info', 'Al imprimir: escala 100 % o «tamaño real», márgenes «Ninguno». Después mide la barra de la hoja.');
+  window.print();
+});
+$('#btn-svg').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([sheetSVG()], { type: 'image/svg+xml' }));
+  a.download = `hoja-marcas-${SET.paper.toLowerCase()}.svg`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+$('#show-polls').addEventListener('change', e => { showPolls = e.target.checked; });
+$('#btn-copy').addEventListener('click', async () => {
+  const txt = exportText();
+  try { await navigator.clipboard.writeText(txt); log('ok', 'Registro copiado. Puedes pegarlo en el chat para que lo revise.'); }
+  catch {
+    const ta = document.createElement('textarea');
+    ta.value = txt; document.body.append(ta); ta.select();
+    try { document.execCommand('copy'); log('ok', 'Registro copiado.'); } catch { log('err', 'No se pudo copiar; usa Descargar.'); }
+    ta.remove();
+  }
+});
+$('#btn-save').addEventListener('click', () => {
+  const a = document.createElement('a');
+  const d = new Date();
+  a.href = URL.createObjectURL(new Blob([exportText()], { type: 'text/plain;charset=utf-8' }));
+  a.download = `flama-cut-${d.toISOString().slice(0, 19).replace(/[:T]/g, '-')}.txt`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+$('#btn-clear').addEventListener('click', () => { LOG.length = 0; logEl.innerHTML = ''; });
+$('#cmd-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const inp = $('#cmd-input'), v = inp.value;
+  if (!v.trim()) return;
+  history.push(v); histPos = history.length;
+  inp.value = '';
+  sendManual(v);
+});
+$('#cmd-input').addEventListener('keydown', e => {
+  if (e.key === 'ArrowUp' && histPos > 0) { histPos--; e.target.value = history[histPos]; e.preventDefault(); }
+  if (e.key === 'ArrowDown') { histPos = Math.min(history.length, histPos + 1); e.target.value = history[histPos] ?? ''; e.preventDefault(); }
+});
+$('#sim-loaded').addEventListener('change', e => { if (S.link?.kind === 'sim') S.link.loaded = e.target.checked; });
+$('#sim-fail').addEventListener('change', e => { if (S.link?.kind === 'sim') S.link.fail = e.target.checked; });
+$('#sim-tool').addEventListener('change', e => { if (S.link?.kind === 'sim') S.link.tool = +e.target.value; });
+if ('usb' in navigator) {
+  navigator.usb.addEventListener('disconnect', e => {
+    if (S.link && S.link.kind === 'usb' && S.link.dev === e.device) disconnect('Se ha desconectado el cable USB o se ha apagado la máquina.');
+  });
+}
+
+/* ============ arranque ============ */
+bindFields();
+onSettings();
+log('info', 'Flama Cut listo. Conecta el plotter, o pulsa «Probar sin máquina» para ver cómo funciona sin cortar nada.');
+if (!('usb' in navigator)) {
+  const msg = window.isSecureContext ? 'Este navegador no puede hablar con dispositivos USB. Abre la app en Chrome o Edge en el ordenador.' : 'Esta página no es segura para USB. Ábrela desde https o desde localhost.';
+  $('#usb-banner').textContent = msg;
+  $('#usb-banner').hidden = false;
+  log('err', msg);
+}
+window.__flamaCut = { S, SET, pathCmds, shapePaths, regGeom, markRects, sheetSVG, explainCmd, STK, SHEET, CL, queueStk, refreshStk, stkSheetSVG, renderStkList };
+cloudUI();
+if (cloudCfg()) cloud().catch(() => {});
+})();
+</script>
+</body>
+</html>
